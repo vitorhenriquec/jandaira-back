@@ -13,7 +13,16 @@ import org.junit.jupiter.api.Test
 
 val MODULES = listOf("lessons", "catalog", "learningobjects", "attachments", "accounts")
 
-private val LANGUAGE = arrayOf("java..", "kotlin..", "org.jetbrains.annotations..")
+// Só estes pacotes do Java: "java.." deixaria passar banco (java.sql) e rede (java.net.http).
+private val LANGUAGE = arrayOf(
+    "java.lang..",
+    "java.math..",
+    "java.text..",
+    "java.time..",
+    "java.util..",
+    "kotlin..",
+    "org.jetbrains.annotations..",
+)
 
 private val DOMAIN_IS_PURE_KOTLIN = classes().that().resideInAPackage("jandaira.*.domain..")
     .should().onlyDependOnClassesThat().resideInAnyPackage(*LANGUAGE, "jandaira.*.domain..")
@@ -33,7 +42,7 @@ class ArchitectureTest {
     fun `domain rule rejects a class that uses technology`() {
         val violatingClass = ClassFileImporter().importClasses(DomainClassUsingDatabase::class.java)
         val failure = assertThrows(AssertionError::class.java) { DOMAIN_IS_PURE_KOTLIN.check(violatingClass) }
-        assertTrue(failure.message.orEmpty().contains("javax.sql.DataSource"), "a regra reprovou por outro motivo: $failure")
+        assertTrue(failure.message.orEmpty().contains("java.sql.Connection"), "a regra reprovou por outro motivo: $failure")
     }
 
     @Test
