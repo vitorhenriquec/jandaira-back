@@ -23,6 +23,8 @@ class PasswordTest {
         "Bolas73fim" to listOf(MISSING_SYMBOL),
         "Bolas 73fi" to listOf(MISSING_SYMBOL),
         "Bolas 73fi" to listOf(MISSING_SYMBOL),
+        // U+FEFF é um espaço invisível: não pode valer como sinal.
+        "Bolas\uFEFF73fi" to listOf(MISSING_SYMBOL),
         "Bolaé73fim" to listOf(MISSING_SYMBOL),
         "bolas73fim" to listOf(MISSING_UPPERCASE, MISSING_SYMBOL),
         "Bola#77fim" to listOf(REPEATED_CHARACTER),

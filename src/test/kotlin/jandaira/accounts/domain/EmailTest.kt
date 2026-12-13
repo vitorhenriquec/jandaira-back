@@ -14,6 +14,11 @@ class EmailTest {
     }
 
     @Test
+    fun `an accented letter is the same address however the device writes it`() {
+        assertEquals(accepted("jos\u00E9@exemplo.com").value, accepted("jose\u0301@exemplo.com").value)
+    }
+
+    @Test
     fun `refuses an empty or incomplete address`() {
         listOf("", "   ").forEach { assertRefused(REQUIRED, it) }
         listOf("ana", "ana@", "ana@exemplo", "@exemplo.com", "ana@exemplo.", "ana silva@exemplo.com", "a@b@c.com")

@@ -42,6 +42,10 @@ class AccountResource(private val createAccount: CreateAccount) {
         content = [Content(mediaType = MediaType.APPLICATION_JSON, schema = Schema(implementation = SessionResponse::class))],
     )
     @APIResponse(
+        responseCode = "400", description = "O corpo do pedido não está no formato esperado.",
+        content = [Content(mediaType = PROBLEM_JSON, schema = Schema(implementation = Problem::class))],
+    )
+    @APIResponse(
         responseCode = "403", description = "Falta a proteção CSRF.",
         content = [Content(mediaType = PROBLEM_JSON, schema = Schema(implementation = Problem::class))],
     )

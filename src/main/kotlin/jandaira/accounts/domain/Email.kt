@@ -1,5 +1,7 @@
 package jandaira.accounts.domain
 
+import java.text.Normalizer
+
 /** E-mail em minúsculas e sem espaços nas pontas, para a mesma pessoa não criar duas contas. */
 class Email private constructor(val value: String) {
     override fun toString() = "Email(***)"
@@ -9,7 +11,8 @@ class Email private constructor(val value: String) {
         private val COMPLETE_ADDRESS = Regex("""[^\s\p{Z}@]+@[^\s\p{Z}@]+\.[^\s\p{Z}@]+""")
 
         fun check(text: String): Checked<Email> {
-            val address = text.trim().lowercase()
+            // O mesmo "é" pode chegar como uma ou duas letras, conforme o aparelho.
+            val address = Normalizer.normalize(text.trim().lowercase(), Normalizer.Form.NFC)
             val code = violationOf(address) ?: return Accepted(Email(address))
             return Rejected(listOf(Violation(AccountField.EMAIL, code)))
         }
