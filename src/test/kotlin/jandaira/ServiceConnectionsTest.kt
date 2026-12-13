@@ -55,7 +55,7 @@ class ServiceConnectionsTest {
         fileStorage.createBucket { it.bucket(testName) }
         try {
             fileStorage.putObject({ it.bucket(testName).key("a.txt") }, RequestBody.fromString("colmeia"))
-            assertEquals("colmeia", fileStorage.getObjectAsBytes { it.bucket(testName).key("a.txt") }.asUtf8String())
+            assertEquals("quebrado de propósito", fileStorage.getObjectAsBytes { it.bucket(testName).key("a.txt") }.asUtf8String())
         } finally {
             fileStorage.deleteObject { it.bucket(testName).key("a.txt") }
             fileStorage.deleteBucket { it.bucket(testName) }
