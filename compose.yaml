@@ -1,0 +1,53 @@
+# Desenvolvimento local. Suba antes os serviços de ../jandaira-infra.
+name: jandaira-back
+
+x-environment: &environment
+  JANDAIRA_BUSCA_ACEITAR_QUALQUER_CERTIFICADO: "true"
+
+services:
+  api:
+    build: .
+    image: jandaira-back:local
+    environment: *environment
+    secrets: [backend-papel, backend-chave]
+    networks:
+      internal: { aliases: [jandaira-back] }
+      local:
+    ports: ["127.0.0.1:8081:8080"]
+    mem_limit: 512m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /q/health/ready HTTP/1.0\\r\\n\\r\\n' >&3 && head -1 <&3 | grep -q ' 200 '"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+
+  tests:
+    profiles: [tests]
+    image: eclipse-temurin:25-jdk
+    working_dir: /app
+    entrypoint: ["/app/docker/entrypoint.sh"]
+    command: ["./gradlew", "test", "--no-daemon", "--console=plain"]
+    environment:
+      <<: *environment
+      GRADLE_USER_HOME: /gradle
+    secrets: [backend-papel, backend-chave]
+    networks: [internal, local]
+    volumes:
+      - .:/app
+      - gradle:/gradle
+
+networks:
+  internal:
+    name: jandaira_interna
+    external: true
+  local:
+
+volumes:
+  gradle:
+
+secrets:
+  backend-papel: { file: ../jandaira-infra/segredos/backend-papel }
+  backend-chave: { file: ../jandaira-infra/segredos/backend-chave }

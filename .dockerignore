@@ -1,0 +1,7 @@
+*
+!gradle
+!gradlew
+!*.kts
+!gradle.properties
+!src
+!docker
