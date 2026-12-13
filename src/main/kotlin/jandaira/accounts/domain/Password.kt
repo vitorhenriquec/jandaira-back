@@ -16,7 +16,7 @@ class Password private constructor(private val value: String) {
 
         // Acento e espaço são aceitos, mas não são sinal. O mesmo conjunto vale no site:
         // lá, \s já inclui os espaços de \p{Z} e o U+FEFF.
-        private val SYMBOL = Regex("""[^\p{L}\p{M}\p{N}\p{Z}\s﻿]""")
+        private val SYMBOL = Regex("""[^\p{L}\p{M}\p{N}\p{Z}\s\uFEFF]""")
 
         fun check(text: String): Checked<Password> {
             // O mesmo "é" pode chegar como uma ou duas letras, conforme o aparelho.
