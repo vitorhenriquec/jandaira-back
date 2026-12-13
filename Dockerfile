@@ -4,7 +4,7 @@ COPY gradlew gradle.properties *.kts ./
 COPY gradle gradle
 RUN ./gradlew --version
 COPY src src
-# Os testes precisam dos serviços ligados; rodam com "docker compose run --rm tests".
+# Os testes sobem os próprios serviços no Docker; rodam com "docker compose run --rm tests".
 RUN ./gradlew build -x test --no-daemon --console=plain
 
 FROM eclipse-temurin:25-jre

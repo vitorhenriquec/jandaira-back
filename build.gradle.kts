@@ -43,6 +43,7 @@ dependencies {
 
     testImplementation("io.quarkus:quarkus-junit")
     testImplementation("io.rest-assured:rest-assured")
+    testImplementation("org.testcontainers:testcontainers")
     testImplementation("com.tngtech.archunit:archunit:1.5.1")
 }
 
