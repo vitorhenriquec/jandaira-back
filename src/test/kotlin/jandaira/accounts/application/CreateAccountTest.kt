@@ -1,39 +1,41 @@
 package jandaira.accounts.application
 
 import jandaira.accounts.domain.AccountField
-import jandaira.accounts.domain.AccountId
-import jandaira.accounts.domain.Email
-import jandaira.accounts.domain.Password
-import jandaira.accounts.domain.PasswordHash
-import jandaira.accounts.domain.PersonName
-import jandaira.accounts.domain.SessionToken
-import jandaira.accounts.domain.SessionTokenHash
 import jandaira.accounts.domain.Violation
 import jandaira.accounts.domain.ViolationCode
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import java.util.UUID
 
 class CreateAccountTest {
     private val accounts = InMemoryAccounts()
     private val sessions = InMemorySessions()
     private val passwordHasher = CountingPasswordHasher()
-    private val createAccount = CreateAccount(accounts, sessions, passwordHasher, FixedSessionTokens)
+    private val createAccount =
+        CreateAccount(accounts, passwordHasher, OpenSession(sessions, NumberedSessionTokens()))
 
     @Test
     fun `creates the account and opens its session`() {
-        val result = createAccount.execute(" Ana ", "Ana@Exemplo.com", "Bola#73fim") as AccountCreation.Created
+        val opened = created(createAccount.execute(" Ana ", "Ana@Exemplo.com", "Bola#73fim", null))
 
-        assertEquals("Ana", result.accountName)
-        assertEquals("token", result.sessionToken.value)
-        assertEquals(setOf("ana@exemplo.com"), accounts.byEmail.keys)
-        assertEquals(accounts.byEmail.values.toList(), sessions.opened)
+        val account = accounts.byEmail.getValue("ana@exemplo.com")
+        assertEquals("Ana", opened.session.accountName)
+        assertEquals(account.id, opened.session.accountId)
+        assertEquals(mapOf(opened.token.value to account.id), sessions.open)
+    }
+
+    @Test
+    fun `closes the session that was open in this browser`() {
+        val previous = created(createAccount.execute("Ana", "ana@exemplo.com", "Bola#73fim", null))
+
+        val opened = created(createAccount.execute("Bia", "bia@exemplo.com", "Bola#73fim", previous.token))
+
+        assertEquals(setOf(opened.token.value), sessions.open.keys)
     }
 
     @Test
     fun `reports the problems of every field at once and creates nothing`() {
-        val result = createAccount.execute("", "ana", "") as AccountCreation.Refused
+        val result = createAccount.execute("", "ana", "", null) as AccountCreation.Refused
 
         assertEquals(
             listOf(
@@ -48,47 +50,14 @@ class CreateAccountTest {
     }
 
     @Test
-    fun `an e-mail that already has an account opens no session`() {
-        createAccount.execute("Ana", "ana@exemplo.com", "Bola#73fim")
+    fun `an e-mail that already has an account opens no session and closes none`() {
+        val previous = created(createAccount.execute("Ana", "ana@exemplo.com", "Bola#73fim", null))
 
-        val result = createAccount.execute("Outra Ana", "ANA@exemplo.com ", "Aa#73bcdef")
+        val result = createAccount.execute("Outra Ana", "ANA@exemplo.com ", "Aa#73bcdef", previous.token)
 
         assertEquals(AccountCreation.EmailAlreadyUsed, result)
-        assertEquals(1, sessions.opened.size)
-    }
-}
-
-private class InMemoryAccounts : Accounts {
-    val byEmail = mutableMapOf<String, AccountId>()
-
-    override fun add(name: PersonName, email: Email, passwordHash: PasswordHash): AccountId? {
-        if (email.value in byEmail) return null
-        return AccountId(UUID.randomUUID()).also { byEmail[email.value] = it }
-    }
-}
-
-private class InMemorySessions : Sessions {
-    val opened = mutableListOf<AccountId>()
-
-    override fun open(account: AccountId, tokenHash: SessionTokenHash) {
-        opened += account
+        assertEquals(setOf(previous.token.value), sessions.open.keys)
     }
 
-    override fun accountNameOf(tokenHash: SessionTokenHash): String? = null
-
-    override fun close(tokenHash: SessionTokenHash) = Unit
-}
-
-private class CountingPasswordHasher : PasswordHasher {
-    var count = 0
-
-    override fun hash(password: Password): PasswordHash {
-        count++
-        return PasswordHash("hash")
-    }
-}
-
-private object FixedSessionTokens : SessionTokens {
-    override fun generate() = SessionToken("token")
-    override fun hash(token: SessionToken) = SessionTokenHash(byteArrayOf(1))
+    private fun created(result: AccountCreation) = (result as AccountCreation.Created).openedSession
 }

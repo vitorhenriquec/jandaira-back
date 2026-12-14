@@ -2,15 +2,16 @@ package jandaira.accounts.adapters
 
 import jakarta.ws.rs.BadRequestException
 import jakarta.ws.rs.Consumes
+import jakarta.ws.rs.CookieParam
 import jakarta.ws.rs.POST
 import jakarta.ws.rs.Path
 import jakarta.ws.rs.Produces
-import jakarta.ws.rs.core.HttpHeaders
 import jakarta.ws.rs.core.MediaType
 import jakarta.ws.rs.core.Response
 import jandaira.accounts.application.AccountCreation
 import jandaira.accounts.application.CreateAccount
 import jandaira.accounts.domain.AccountField
+import jandaira.accounts.domain.SessionToken
 import jandaira.accounts.domain.Violation
 import jandaira.accounts.domain.ViolationCode
 import jandaira.http.CSRF_HEADER
@@ -32,7 +33,10 @@ class AccountResource(private val createAccount: CreateAccount) {
     @POST
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON, PROBLEM_JSON)
-    @Operation(operationId = "createAccount", summary = "Cria a conta e abre a sessão, em um cookie.")
+    @Operation(
+        operationId = "createAccount",
+        summary = "Cria a conta e abre a sessão, em um cookie, e fecha a que estava aberta neste navegador.",
+    )
     @Parameter(
         name = CSRF_HEADER, `in` = ParameterIn.HEADER, required = true, schema = Schema(implementation = String::class),
         description = "Proteção CSRF. Vale qualquer valor, desde que o cabeçalho venha.",
@@ -57,15 +61,19 @@ class AccountResource(private val createAccount: CreateAccount) {
         responseCode = "422", description = "Algum campo está fora da regra; `errors` diz qual e por quê.",
         content = [Content(mediaType = PROBLEM_JSON, schema = Schema(implementation = Problem::class))],
     )
-    fun create(@RequestBody(required = true) request: CreateAccountRequest?): Response {
+    fun create(
+        @RequestBody(required = true) request: CreateAccountRequest?,
+        @Parameter(hidden = true) @CookieParam(SESSION_COOKIE_NAME) token: String?,
+    ): Response {
         // Corpo vazio ou "null" chega como nulo, apesar do contrato.
         if (request == null) throw BadRequestException()
-        return respondTo(createAccount.execute(request.name, request.email, request.password))
+        val previousToken = token?.let(::SessionToken)
+        return respondTo(createAccount.execute(request.name, request.email, request.password, previousToken))
     }
 
     private fun respondTo(creation: AccountCreation): Response =
         when (creation) {
-            is AccountCreation.Created -> created(creation)
+            is AccountCreation.Created -> creation.openedSession.toResponse()
             is AccountCreation.Refused -> Problem(
                 UNPROCESSABLE_CONTENT, "Confira os campos", "Corrija os campos indicados e envie de novo.",
                 creation.violations.map(::toFieldError),
@@ -75,14 +83,6 @@ class AccountResource(private val createAccount: CreateAccount) {
                 listOf(toFieldError(Violation(AccountField.EMAIL, ViolationCode.ALREADY_USED))),
             ).toResponse()
         }
-
-    private fun created(creation: AccountCreation.Created): Response =
-        Response.status(Response.Status.CREATED)
-            .type(MediaType.APPLICATION_JSON)
-            .header(HttpHeaders.CACHE_CONTROL, "no-store")
-            .cookie(sessionCookie(creation.sessionToken))
-            .entity(SessionResponse(creation.accountName))
-            .build()
 
     private fun toFieldError(violation: Violation) =
         FieldError(violation.field.name.lowercase(), violation.code.name)

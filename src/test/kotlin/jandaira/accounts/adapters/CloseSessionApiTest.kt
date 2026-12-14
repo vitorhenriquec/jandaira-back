@@ -8,11 +8,11 @@ import jakarta.inject.Inject
 import jandaira.ServicesTestResource
 import jandaira.accounts.AccountsDatabase
 import jandaira.accounts.SESSION_COOKIE
-import jandaira.accounts.application.SessionTokens
 import jandaira.accounts.closeSession
 import jandaira.accounts.createAccount
 import jandaira.accounts.newEmail
 import jandaira.accounts.readSession
+import jandaira.accounts.signIn
 import org.hamcrest.CoreMatchers.equalTo
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -23,9 +23,6 @@ import org.junit.jupiter.api.Test
 class CloseSessionApiTest {
     @Inject
     lateinit var database: AccountsDatabase
-
-    @Inject
-    lateinit var sessionTokens: SessionTokens
 
     @Test
     fun `signing out closes the session and erases it from the database`() {
@@ -52,13 +49,12 @@ class CloseSessionApiTest {
     fun `signing out keeps the other session of the same account open`() {
         val email = newEmail()
         val token = createAccount(email = email).cookie(SESSION_COOKIE)
-        val otherToken = sessionTokens.generate()
-        database.openAnotherSession(email, sessionTokens.hash(otherToken).bytes)
+        val otherToken = signIn(email).cookie(SESSION_COOKIE)
 
         assertSignedOut(closeSession(token))
 
         readSession(token).then().statusCode(204)
-        readSession(otherToken.value).then().statusCode(200).body("accountName", equalTo("Ana Souza"))
+        readSession(otherToken).then().statusCode(200).body("accountName", equalTo("Ana Souza"))
     }
 
     @Test

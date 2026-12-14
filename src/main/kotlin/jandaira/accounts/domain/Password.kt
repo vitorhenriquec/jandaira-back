@@ -2,6 +2,9 @@ package jandaira.accounts.domain
 
 import java.text.Normalizer
 
+/** O mesmo "é" pode chegar como uma ou duas letras, conforme o aparelho. Vale ao criar a senha e ao entrar. */
+internal fun normalizePassword(text: String): String = Normalizer.normalize(text, Normalizer.Form.NFC)
+
 /** Senha que segue a regra. Só existe até virar resumo: nunca é gravada, devolvida nem escrita em log. */
 class Password private constructor(private val value: String) {
     fun toByteArray(): ByteArray = value.toByteArray()
@@ -19,8 +22,7 @@ class Password private constructor(private val value: String) {
         private val SYMBOL = Regex("""[^\p{L}\p{M}\p{N}\p{Z}\s\uFEFF]""")
 
         fun check(text: String): Checked<Password> {
-            // O mesmo "é" pode chegar como uma ou duas letras, conforme o aparelho.
-            val password = Normalizer.normalize(text, Normalizer.Form.NFC)
+            val password = normalizePassword(text)
             val codes = violationsOf(password)
             if (codes.isEmpty()) return Accepted(Password(password))
             return Rejected(codes.map { Violation(AccountField.PASSWORD, it) })
