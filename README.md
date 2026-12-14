@@ -35,7 +35,7 @@ curl -i http://localhost:8081/api/v1/session -H 'X-Jandaira-Request: 1' -H 'Cont
   -d '{"email":"ana@exemplo.com","password":"Bola#73fim"}'
 ```
 
-Todo erro vem em `application/problem+json`. Em `errors`, `field` diz o campo e `code`, o motivo, como `MISSING_UPPERCASE`. Ao entrar, toda recusa é o mesmo 401, que não diz se o e-mail tem conta.
+Todo erro vem em `application/problem+json`. Em `errors`, `field` diz o campo e `code`, o motivo, como `MISSING_UPPERCASE`. Ao entrar, e-mail ou senha que não confere é sempre o mesmo 401, que não diz se o e-mail tem conta.
 
 Depois de 5 erros em 15 minutos com o mesmo e-mail na mesma rede, ou de 100 na mesma rede, entrar responde 429 por 15 minutos, mesmo com a senha certa. `Retry-After` diz quantos segundos faltam. As contagens ficam no PostgreSQL, com e-mail e rede só como HMAC. O README de `jandaira-web` ensina a apagá-las na sua máquina.
 
