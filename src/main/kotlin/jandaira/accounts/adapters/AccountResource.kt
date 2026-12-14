@@ -33,7 +33,10 @@ class AccountResource(private val createAccount: CreateAccount) {
     @POST
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON, PROBLEM_JSON)
-    @Operation(operationId = "createAccount", summary = "Cria a conta e abre a sessão, em um cookie.")
+    @Operation(
+        operationId = "createAccount",
+        summary = "Cria a conta e abre a sessão, em um cookie, e fecha a que estava aberta neste navegador.",
+    )
     @Parameter(
         name = CSRF_HEADER, `in` = ParameterIn.HEADER, required = true, schema = Schema(implementation = String::class),
         description = "Proteção CSRF. Vale qualquer valor, desde que o cabeçalho venha.",
