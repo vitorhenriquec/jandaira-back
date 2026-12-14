@@ -7,6 +7,7 @@ import io.restassured.http.ContentType
 import jandaira.ServicesTestResource
 import jandaira.accounts.SESSION_COOKIE
 import jandaira.accounts.VALID_PASSWORD
+import jandaira.accounts.closeSession
 import jandaira.accounts.createAccount
 import jandaira.accounts.newEmail
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -22,22 +23,26 @@ import java.util.logging.Logger
 @WithTestResource(ServicesTestResource::class)
 class AccountsLogTest {
     @Test
-    fun `the log never shows password, e-mail or session code`() {
+    fun `the log never shows name, password, e-mail or session code`() {
         val email = newEmail()
+        val name = "Ana Nome Que Não Vai Para o Log"
         val refusedPassword = "bola#73fim"
         var token = ""
 
         val log = logWhile {
-            token = createAccount(email = email).cookie(SESSION_COOKIE)
+            token = createAccount(name = name, email = email).cookie(SESSION_COOKIE)
             createAccount(email = email).then().statusCode(409)
             createAccount(email = email, password = refusedPassword).then().statusCode(422)
             sendRaw("""{"name":"Ana","email":"$email","password":$VALID_PASSWORD}""")
             sendRaw("""{"name":"Ana","email":"$email","password":{"a":"$VALID_PASSWORD"}}""")
+            closeSession(token).then().statusCode(204)
+            closeSession(token).then().statusCode(204)
+            given().cookie(SESSION_COOKIE, token).delete("/api/v1/session").then().statusCode(403)
             Logger.getLogger("jandaira.test").info("fim do teste")
         }
 
         assertTrue(log.contains("fim do teste"), "o teste não estava lendo o log")
-        listOf(email, VALID_PASSWORD, refusedPassword, token).forEach { assertFalse(log.contains(it), log) }
+        listOf(name, email, VALID_PASSWORD, refusedPassword, token).forEach { assertFalse(log.contains(it), log) }
     }
 
     /** JSON quebrado: o erro do leitor costuma trazer um pedaço do que foi enviado. */

@@ -4,12 +4,31 @@ import jakarta.enterprise.context.ApplicationScoped
 import java.sql.ResultSet
 import javax.sql.DataSource
 
-/** Lê direto das tabelas o que a API não conta, para os testes conferirem o que ficou gravado. */
+/** Alcança direto nas tabelas o que a API ainda não conta nem faz, para os testes. */
 @ApplicationScoped
 class AccountsDatabase(private val dataSource: DataSource) {
     fun countAccounts() = query("SELECT count(*) FROM accounts.accounts") { it.getInt(1) }.single()
 
     fun countSessions() = query("SELECT count(*) FROM accounts.sessions") { it.getInt(1) }.single()
+
+    fun countSessionsOf(email: String) = query(
+        """
+        SELECT count(*) FROM accounts.sessions s
+        JOIN accounts.accounts a ON a.id = s.account_id WHERE a.email = ?
+        """,
+        email,
+    ) { it.getInt(1) }.single()
+
+    /** Abre outra sessão da conta, como se a pessoa tivesse entrado em outro aparelho. */
+    fun openAnotherSession(email: String, tokenHash: ByteArray) = dataSource.connection.use { connection ->
+        connection.prepareStatement(
+            "INSERT INTO accounts.sessions (token_hash, account_id) SELECT ?, id FROM accounts.accounts WHERE email = ?",
+        ).use { statement ->
+            statement.setBytes(1, tokenHash)
+            statement.setString(2, email)
+            statement.executeUpdate()
+        }
+    }
 
     fun passwordHashOf(email: String) =
         query("SELECT password_hash FROM accounts.accounts WHERE email = ?", email) { it.getString(1) }.single()

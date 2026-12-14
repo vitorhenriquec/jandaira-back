@@ -8,4 +8,7 @@ interface Sessions {
 
     /** Nome da pessoa dona da sessão, ou nulo se a sessão não existe. */
     fun accountNameOf(tokenHash: SessionTokenHash): String?
+
+    /** Apaga a sessão. Se ela não existe, não faz nada. */
+    fun close(tokenHash: SessionTokenHash)
 }

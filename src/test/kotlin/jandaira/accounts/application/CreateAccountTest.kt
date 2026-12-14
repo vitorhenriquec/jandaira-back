@@ -75,6 +75,8 @@ private class InMemorySessions : Sessions {
     }
 
     override fun accountNameOf(tokenHash: SessionTokenHash): String? = null
+
+    override fun close(tokenHash: SessionTokenHash) = Unit
 }
 
 private class CountingPasswordHasher : PasswordHasher {
