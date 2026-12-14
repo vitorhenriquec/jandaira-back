@@ -1,5 +1,6 @@
 package jandaira.accounts.adapters
 
+import io.vertx.core.http.HttpServerRequest
 import jakarta.ws.rs.BadRequestException
 import jakarta.ws.rs.Consumes
 import jakarta.ws.rs.CookieParam
@@ -8,23 +9,28 @@ import jakarta.ws.rs.GET
 import jakarta.ws.rs.POST
 import jakarta.ws.rs.Path
 import jakarta.ws.rs.Produces
+import jakarta.ws.rs.core.Context
 import jakarta.ws.rs.core.HttpHeaders
 import jakarta.ws.rs.core.MediaType
 import jakarta.ws.rs.core.Response
 import jandaira.accounts.application.CloseSession
 import jandaira.accounts.application.ReadSession
 import jandaira.accounts.application.SignIn
+import jandaira.accounts.application.SignInResult
 import jandaira.accounts.domain.SessionToken
 import jandaira.http.CSRF_HEADER
 import jandaira.http.PROBLEM_JSON
 import jandaira.http.Problem
 import org.eclipse.microprofile.openapi.annotations.Operation
 import org.eclipse.microprofile.openapi.annotations.enums.ParameterIn
+import org.eclipse.microprofile.openapi.annotations.enums.SchemaType
+import org.eclipse.microprofile.openapi.annotations.headers.Header
 import org.eclipse.microprofile.openapi.annotations.media.Content
 import org.eclipse.microprofile.openapi.annotations.media.Schema
 import org.eclipse.microprofile.openapi.annotations.parameters.Parameter
 import org.eclipse.microprofile.openapi.annotations.parameters.RequestBody
 import org.eclipse.microprofile.openapi.annotations.responses.APIResponse
+import java.time.Duration
 
 @Path("/v1/session")
 class SessionResource(
@@ -76,20 +82,50 @@ class SessionResource(
         responseCode = "403", description = "Falta a proteção CSRF.",
         content = [Content(mediaType = PROBLEM_JSON, schema = Schema(implementation = Problem::class))],
     )
+    @APIResponse(
+        responseCode = "429",
+        description = "Muitas entradas erradas com este e-mail nesta rede, ou nesta rede. " +
+            "Vale também para a senha certa, e tentar durante a espera não a aumenta.",
+        headers = [
+            Header(
+                name = HttpHeaders.RETRY_AFTER, required = true, schema = Schema(type = SchemaType.INTEGER),
+                description = "Quantos segundos faltam para poder tentar de novo.",
+            ),
+        ],
+        content = [Content(mediaType = PROBLEM_JSON, schema = Schema(implementation = Problem::class))],
+    )
     fun open(
         @RequestBody(required = true) request: SignInRequest?,
         @Parameter(hidden = true) @CookieParam(SESSION_COOKIE_NAME) token: String?,
+        @Context httpRequest: HttpServerRequest,
     ): Response {
         // Corpo vazio ou "null" chega como nulo, apesar do contrato.
         if (request == null) throw BadRequestException()
-        val opened = signIn.execute(request.email, request.password, token?.let(::SessionToken))
-        return opened?.toResponse() ?: refused()
+        val previousToken = token?.let(::SessionToken)
+        return respondTo(signIn.execute(request.email, request.password, httpRequest.clientNetwork(), previousToken))
     }
+
+    private fun respondTo(result: SignInResult): Response =
+        when (result) {
+            is SignInResult.Opened -> result.openedSession.toResponse()
+            SignInResult.Refused -> refused()
+            is SignInResult.MustWait -> mustWait(result.remaining)
+        }
 
     private fun refused(): Response = Problem(
         Response.Status.UNAUTHORIZED.statusCode, "Não foi possível entrar",
         "O e-mail ou a senha não confere. Confira os dois e envie de novo.",
     ).toResponse()
+
+    private fun mustWait(remaining: Duration): Response {
+        val problem = Problem(
+            Response.Status.TOO_MANY_REQUESTS.statusCode, "Muitas tentativas",
+            "Foram muitas tentativas. Espere os segundos indicados em Retry-After e tente de novo.",
+        )
+        // Para cima: quem volta no segundo indicado já pode entrar.
+        val seconds = remaining.plusSeconds(1).minusNanos(1).toSeconds()
+        return Response.fromResponse(problem.toResponse()).header(HttpHeaders.RETRY_AFTER, seconds).build()
+    }
 
     @DELETE
     @Operation(operationId = "closeSession", summary = "Fecha a conta neste navegador e apaga o cookie da sessão.")

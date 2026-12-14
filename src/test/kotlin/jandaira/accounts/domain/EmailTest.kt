@@ -19,6 +19,12 @@ class EmailTest {
     }
 
     @Test
+    fun `an address that is refused is written the same way too`() {
+        assertEquals("ana@exemplo", normalizeEmail(" ANA@Exemplo "))
+        assertEquals(accepted(" Ana@Exemplo.COM ").value, normalizeEmail(" Ana@Exemplo.COM "))
+    }
+
+    @Test
     fun `refuses an empty or incomplete address`() {
         listOf("", "   ").forEach { assertRefused(REQUIRED, it) }
         listOf("ana", "ana@", "ana@exemplo", "@exemplo.com", "ana@exemplo.", "ana silva@exemplo.com", "a@b@c.com")

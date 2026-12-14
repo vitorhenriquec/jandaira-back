@@ -2,6 +2,7 @@ package jandaira.accounts.application
 
 import jandaira.accounts.domain.Account
 import jandaira.accounts.domain.AccountId
+import jandaira.accounts.domain.ClientNetwork
 import jandaira.accounts.domain.Email
 import jandaira.accounts.domain.Password
 import jandaira.accounts.domain.PasswordAttempt
@@ -10,6 +11,7 @@ import jandaira.accounts.domain.PersonName
 import jandaira.accounts.domain.Session
 import jandaira.accounts.domain.SessionToken
 import jandaira.accounts.domain.SessionTokenHash
+import java.time.Instant
 import java.util.UUID
 
 class InMemoryAccounts : Accounts {
@@ -62,4 +64,34 @@ class NumberedSessionTokens : SessionTokens {
     override fun generate() = SessionToken("token-${++last}")
 
     override fun hash(token: SessionToken) = SessionTokenHash(token.value.toByteArray())
+}
+
+class InMemoryFailedSignIns : FailedSignIns {
+    private class Failure(var email: String?, val network: List<Byte>, val at: Instant)
+
+    private val failures = mutableListOf<Failure>()
+
+    /** Conferir a espera sem esta trava deixaria passar pedidos simultâneos. */
+    var locks = 0
+
+    val size get() = failures.size
+
+    override fun lockUntilCommit(email: String, network: ClientNetwork) {
+        locks++
+    }
+
+    override fun latestOf(network: ClientNetwork, count: Int) =
+        latest(count) { it.network == network.prefix.toList() }
+
+    override fun latestOf(email: String, network: ClientNetwork, count: Int) =
+        latest(count) { it.network == network.prefix.toList() && it.email == email }
+
+    private fun latest(count: Int, isCounted: (Failure) -> Boolean) =
+        failures.filter(isCounted).map { it.at }.sortedDescending().take(count)
+
+    override fun add(email: String, network: ClientNetwork, at: Instant) {
+        failures += Failure(email, network.prefix.toList(), at)
+    }
+
+    override fun forget(email: String) = failures.filter { it.email == email }.forEach { it.email = null }
 }

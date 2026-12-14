@@ -1,9 +1,18 @@
 package jandaira.accounts.application
 
+import jandaira.accounts.ManualClock
+import jandaira.accounts.domain.ClientNetwork
+import jandaira.accounts.domain.Session
+import jandaira.accounts.domain.SessionToken
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import java.time.Duration
+
+private val SCHOOL = ClientNetwork(byteArrayOf(10, 0, 0, 1))
+private val HOME = ClientNetwork(byteArrayOf(10, 0, 0, 2))
+private val FIFTEEN_MINUTES = Duration.ofMinutes(15)
 
 class SignInTest {
     private val accounts = InMemoryAccounts()
@@ -11,7 +20,11 @@ class SignInTest {
     private val passwordHasher = CountingPasswordHasher()
     private val openSession = OpenSession(sessions, NumberedSessionTokens())
     private val createAccount = CreateAccount(accounts, passwordHasher, openSession)
-    private val signIn = SignIn(accounts, passwordHasher, openSession)
+    private val failedSignIns = InMemoryFailedSignIns()
+    private val clock = ManualClock()
+    private val readSignInWait = ReadSignInWait(failedSignIns, clock)
+    private val concludeSignIn = ConcludeSignIn(readSignInWait, failedSignIns, openSession, clock)
+    private val signIn = SignIn(accounts, passwordHasher, readSignInWait, concludeSignIn)
 
     @BeforeEach
     fun `Ana and Bia have accounts, and no session is open`() {
@@ -23,18 +36,18 @@ class SignInTest {
 
     @Test
     fun `opens the account whose e-mail and password match`() {
-        val opened = signIn.execute(" ANA@exemplo.com ", "Bola#73fim", null)
+        val opened = open(" ANA@exemplo.com ", "Bola#73fim")
 
         val ana = accounts.byEmail.getValue("ana@exemplo.com")
-        assertEquals(ana.id, opened?.session?.accountId)
-        assertEquals("Ana", opened?.session?.accountName)
-        assertEquals(mapOf(opened?.token?.value to ana.id), sessions.open)
+        assertEquals(ana.id, opened.session.accountId)
+        assertEquals("Ana", opened.session.accountName)
+        assertEquals(mapOf(opened.token.value to ana.id), sessions.open)
         assertEquals(1, passwordHasher.count)
     }
 
     @Test
     fun `every refusal costs one calculation, opens nothing and closes nobody`() {
-        val open = checkNotNull(signIn.execute("ana@exemplo.com", "Bola#73fim", null))
+        val open = open("ana@exemplo.com", "Bola#73fim")
         val refused = listOf(
             "ninguem@exemplo.com" to "Bola#73fim",
             "ana@exemplo.com" to "Bola#73fin",
@@ -45,7 +58,7 @@ class SignInTest {
         )
         refused.forEach { (email, password) ->
             passwordHasher.count = 0
-            assertNull(signIn.execute(email, password, open.token), "$email $password")
+            assertEquals(SignInResult.Refused, attempt(email, password, previousToken = open.token), "$email $password")
             assertEquals(1, passwordHasher.count, "$email $password")
             assertEquals(setOf(open.token.value), sessions.open.keys)
         }
@@ -53,17 +66,108 @@ class SignInTest {
 
     @Test
     fun `the decoy never opens an account, even if a password matched it`() {
-        assertNull(signIn.execute("ninguem@exemplo.com", "ninguém".reversed(), null))
+        assertEquals(SignInResult.Refused, attempt("ninguem@exemplo.com", "ninguém".reversed()))
         assertEquals(emptySet<String>(), sessions.open.keys)
     }
 
     @Test
     fun `closes the session that was open in this browser and keeps the others`() {
-        val inThisBrowser = checkNotNull(signIn.execute("ana@exemplo.com", "Bola#73fim", null))
-        val inAnother = checkNotNull(signIn.execute("ana@exemplo.com", "Bola#73fim", null))
+        val inThisBrowser = open("ana@exemplo.com", "Bola#73fim")
+        val inAnother = open("ana@exemplo.com", "Bola#73fim")
 
-        val bia = checkNotNull(signIn.execute("bia@exemplo.com", "Aa#73bcdef", inThisBrowser.token))
+        val bia = open("bia@exemplo.com", "Aa#73bcdef", previousToken = inThisBrowser.token)
 
         assertEquals(setOf(inAnother.token.value, bia.token.value), sessions.open.keys)
     }
+
+    @Test
+    fun `the sixth attempt waits, even with the right password, and costs no calculation`() {
+        val open = open("ana@exemplo.com", "Bola#73fim")
+        repeat(5) { assertEquals(SignInResult.Refused, attempt("ana@exemplo.com", "errada")) }
+        passwordHasher.count = 0
+
+        assertEquals(FIFTEEN_MINUTES, waitOf(attempt("ana@exemplo.com", "Bola#73fim", previousToken = open.token)))
+
+        assertEquals(0, passwordHasher.count)
+        assertEquals(setOf(open.token.value), sessions.open.keys)
+    }
+
+    @Test
+    fun `trying during the wait neither counts nor makes it longer`() {
+        repeat(5) { attempt("ana@exemplo.com", "errada") }
+        clock.advance(Duration.ofMinutes(5))
+
+        repeat(10) { assertEquals(Duration.ofMinutes(10), waitOf(attempt("ana@exemplo.com", "errada"))) }
+
+        assertEquals(5, failedSignIns.size)
+        clock.advance(Duration.ofMinutes(10))
+        open("ana@exemplo.com", "Bola#73fim")
+    }
+
+    @Test
+    fun `an attempt that was being calculated when the limit came learns nothing`() {
+        val ana = accounts.byEmail.getValue("ana@exemplo.com")
+        repeat(5) { attempt("ana@exemplo.com", "errada") }
+
+        listOf(Session(ana.id, ana.name), null).forEach {
+            assertEquals(FIFTEEN_MINUTES, waitOf(concludeSignIn.execute("ana@exemplo.com", SCHOOL, it, null)))
+        }
+
+        assertEquals(5, failedSignIns.size)
+        assertTrue(sessions.open.isEmpty())
+    }
+
+    @Test
+    fun `every conclusion takes the lock`() {
+        attempt("ana@exemplo.com", "errada")
+        attempt("ana@exemplo.com", "Bola#73fim")
+        assertEquals(2, failedSignIns.locks)
+    }
+
+    @Test
+    fun `an e-mail without an account, or one that is incomplete, counts the same way`() {
+        listOf("ninguem@exemplo.com", "ana@exemplo", "").forEach { email ->
+            repeat(5) { assertEquals(SignInResult.Refused, attempt(email, "errada")) }
+            assertEquals(FIFTEEN_MINUTES, waitOf(attempt(email, "errada")), email)
+        }
+    }
+
+    @Test
+    fun `signing in clears the e-mail in every network, and never the network`() {
+        listOf(SCHOOL, HOME).forEach { network -> repeat(4) { attempt("ana@exemplo.com", "errada", network) } }
+
+        open("ana@exemplo.com", "Bola#73fim")
+
+        listOf(SCHOOL, HOME).forEach { network ->
+            assertEquals(emptyList<Any>(), failedSignIns.latestOf("ana@exemplo.com", network, 5))
+            assertEquals(4, failedSignIns.latestOf(network, 100).size)
+        }
+    }
+
+    @Test
+    fun `when both limits block, the longer wait is the one that counts`() {
+        repeat(5) { attempt("ana@exemplo.com", "errada") }
+        clock.advance(Duration.ofMinutes(5))
+        repeat(95) { attempt("pessoa-$it@exemplo.com", "errada") }
+
+        assertEquals(FIFTEEN_MINUTES, waitOf(attempt("ana@exemplo.com", "Bola#73fim")))
+        assertEquals(FIFTEEN_MINUTES, waitOf(attempt("bia@exemplo.com", "Aa#73bcdef")))
+        open("bia@exemplo.com", "Aa#73bcdef", HOME)
+    }
+
+    private fun attempt(
+        email: String,
+        password: String,
+        network: ClientNetwork = SCHOOL,
+        previousToken: SessionToken? = null,
+    ) = signIn.execute(email, password, network, previousToken)
+
+    private fun open(
+        email: String,
+        password: String,
+        network: ClientNetwork = SCHOOL,
+        previousToken: SessionToken? = null,
+    ) = (attempt(email, password, network, previousToken) as SignInResult.Opened).openedSession
+
+    private fun waitOf(result: SignInResult) = (result as SignInResult.MustWait).remaining
 }

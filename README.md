@@ -6,7 +6,7 @@ Kotlin, Quarkus 4 e Java 25. Você só precisa do Docker.
 
 ## Rodar
 
-Para a API, suba antes os serviços, na pasta `../jandaira-infra`, com `./scripts/iniciar.sh`.
+Para a API, suba antes os serviços, na pasta `../jandaira-infra`, com `./scripts/iniciar.sh`. Rode-o de novo depois de atualizar `jandaira-infra`: ele cria os segredos que faltarem, e sem eles a API não liga.
 
 ```sh
 docker compose up -d --build --wait   # API em http://localhost:8081
@@ -36,6 +36,10 @@ curl -i http://localhost:8081/api/v1/session -H 'X-Jandaira-Request: 1' -H 'Cont
 ```
 
 Todo erro vem em `application/problem+json`. Em `errors`, `field` diz o campo e `code`, o motivo, como `MISSING_UPPERCASE`. Ao entrar, toda recusa é o mesmo 401, que não diz se o e-mail tem conta.
+
+Depois de 5 erros em 15 minutos com o mesmo e-mail na mesma rede, ou de 100 na mesma rede, entrar responde 429 por 15 minutos, mesmo com a senha certa. `Retry-After` diz quantos segundos faltam. As contagens ficam no PostgreSQL, com e-mail e rede só como HMAC. O README de `jandaira-web` ensina a apagá-las na sua máquina.
+
+O endereço de quem pede vem de `X-Forwarded-For`, que a API só aceita do Caddy. Se o nome dele na rede não for `caddy`, diga qual é em `JANDAIRA_PROXY`.
 
 O cookie da sessão é `Secure`. No navegador, use a Jandaira por HTTPS, como explica o README de `jandaira-web`.
 

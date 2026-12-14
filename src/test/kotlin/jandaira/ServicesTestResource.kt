@@ -27,6 +27,7 @@ class ServicesTestResource : QuarkusTestResourceLifecycleManager {
     private val storageSecretKey = randomPassword()
     // O OpenSearch exige maiúscula, minúscula, número e símbolo.
     private val searchPassword = "Jd-${randomPassword()}-Xk7"
+    private val attemptsHmacKey = randomPassword()
     private val openBaoRootToken = randomPassword()
 
     private val postgres = container("postgres:18.7-alpine", POSTGRES_PORT)
@@ -80,6 +81,8 @@ class ServicesTestResource : QuarkusTestResourceLifecycleManager {
         "JANDAIRA_ARQUIVOS_URL" to "http://${rustFs.address(RUSTFS_PORT)}",
         "JANDAIRA_BUSCA_ENDERECO" to openSearch.address(OPENSEARCH_PORT),
         "JANDAIRA_BUSCA_ACEITAR_QUALQUER_CERTIFICADO" to "true",
+        // Os testes fazem o papel do Caddy: saem deste endereço e escrevem X-Forwarded-For.
+        "JANDAIRA_PROXY" to "127.0.0.1",
     )
 
     private fun storePasswordsInOpenBao() {
@@ -90,6 +93,7 @@ class ServicesTestResource : QuarkusTestResourceLifecycleManager {
             "arquivos.acesso=$storageAccessKey",
             "arquivos.segredo=$storageSecretKey",
             "busca.senha=$searchPassword",
+            "contas.chave-hmac=$attemptsHmacKey",
         )
     }
 
