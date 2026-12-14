@@ -132,6 +132,21 @@ class CreateAccountApiTest {
     }
 
     @Test
+    fun `creating an account closes the one that was open in this browser, and a refusal closes nobody`() {
+        val ana = newEmail()
+        val previous = createAccount(email = ana).cookie(SESSION_COOKIE)
+
+        createAccount(email = ana, token = previous).then().statusCode(409)
+        createAccount(password = "curta", token = previous).then().statusCode(422)
+        readSession(previous).then().statusCode(200)
+
+        val opened = createAccount(name = "Bia Lima", token = previous)
+        readSession(previous).then().statusCode(204)
+        readSession(opened.cookie(SESSION_COOKIE)).then().statusCode(200).body("accountName", equalTo("Bia Lima"))
+        assertEquals(0, database.countSessionsOf(ana))
+    }
+
+    @Test
     fun `two sign-ups at the same time create a single account`() {
         val email = newEmail()
         val statuses = Executors.newFixedThreadPool(8).use { pool ->

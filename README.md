@@ -29,9 +29,13 @@ Todo envio (`POST`, `PUT`, `PATCH`, `DELETE`) precisa do cabeçalho `X-Jandaira-
 ```sh
 curl -i http://localhost:8081/api/v1/accounts -H 'X-Jandaira-Request: 1' -H 'Content-Type: application/json' \
   -d '{"name":"Ana","email":"ana@exemplo.com","password":"Bola#73fim"}'
+
+# entra na mesma conta
+curl -i http://localhost:8081/api/v1/session -H 'X-Jandaira-Request: 1' -H 'Content-Type: application/json' \
+  -d '{"email":"ana@exemplo.com","password":"Bola#73fim"}'
 ```
 
-Todo erro vem em `application/problem+json`. Em `errors`, `field` diz o campo e `code`, o motivo, como `MISSING_UPPERCASE`.
+Todo erro vem em `application/problem+json`. Em `errors`, `field` diz o campo e `code`, o motivo, como `MISSING_UPPERCASE`. Ao entrar, toda recusa é o mesmo 401, que não diz se o e-mail tem conta.
 
 O cookie da sessão é `Secure`. No navegador, use a Jandaira por HTTPS, como explica o README de `jandaira-web`.
 

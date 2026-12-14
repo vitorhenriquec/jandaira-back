@@ -10,6 +10,7 @@ import jandaira.accounts.VALID_PASSWORD
 import jandaira.accounts.closeSession
 import jandaira.accounts.createAccount
 import jandaira.accounts.newEmail
+import jandaira.accounts.signIn
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -28,6 +29,7 @@ class AccountsLogTest {
         val name = "Ana Nome Que Não Vai Para o Log"
         val refusedPassword = "bola#73fim"
         var token = ""
+        var signInToken = ""
 
         val log = logWhile {
             token = createAccount(name = name, email = email).cookie(SESSION_COOKIE)
@@ -35,6 +37,10 @@ class AccountsLogTest {
             createAccount(email = email, password = refusedPassword).then().statusCode(422)
             sendRaw("""{"name":"Ana","email":"$email","password":$VALID_PASSWORD}""")
             sendRaw("""{"name":"Ana","email":"$email","password":{"a":"$VALID_PASSWORD"}}""")
+            signInToken = signIn(email).cookie(SESSION_COOKIE)
+            signIn(email, refusedPassword).then().statusCode(401)
+            signIn("outra-$email").then().statusCode(401)
+            sendRaw("""{"email":"$email","password":$VALID_PASSWORD}""", "/api/v1/session")
             closeSession(token).then().statusCode(204)
             closeSession(token).then().statusCode(204)
             given().cookie(SESSION_COOKIE, token).delete("/api/v1/session").then().statusCode(403)
@@ -42,13 +48,14 @@ class AccountsLogTest {
         }
 
         assertTrue(log.contains("fim do teste"), "o teste não estava lendo o log")
-        listOf(name, email, VALID_PASSWORD, refusedPassword, token).forEach { assertFalse(log.contains(it), log) }
+        listOf(name, email, VALID_PASSWORD, refusedPassword, token, signInToken)
+            .forEach { assertFalse(log.contains(it), log) }
     }
 
     /** JSON quebrado: o erro do leitor costuma trazer um pedaço do que foi enviado. */
-    private fun sendRaw(body: String) {
+    private fun sendRaw(body: String, path: String = "/api/v1/accounts") {
         val response = given().header("X-Jandaira-Request", "1").contentType(ContentType.JSON).body(body)
-            .post("/api/v1/accounts")
+            .post(path)
         response.then().statusCode(400).contentType("application/problem+json")
         assertFalse(response.body.asString().contains("Bola"), response.body.asString())
     }

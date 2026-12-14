@@ -1,5 +1,6 @@
 package jandaira.accounts.application
 
+import jandaira.accounts.domain.Account
 import jandaira.accounts.domain.AccountId
 import jandaira.accounts.domain.Email
 import jandaira.accounts.domain.PasswordHash
@@ -8,4 +9,6 @@ import jandaira.accounts.domain.PersonName
 interface Accounts {
     /** Devolve nulo se o e-mail já tem conta, também quando dois cadastros chegam juntos. */
     fun add(name: PersonName, email: Email, passwordHash: PasswordHash): AccountId?
+
+    fun findByEmail(email: Email): Account?
 }
