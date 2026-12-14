@@ -35,7 +35,8 @@ services:
     networks: [local]
     volumes:
       - .:/app
-      - gradle:/gradle
+      # No GitHub, vira uma pasta que fica guardada entre as execuções.
+      - ${JANDAIRA_GRADLE:-gradle}:/gradle
       # Dá a este container controle do Docker da máquina. Só para testes.
       - /var/run/docker.sock:/var/run/docker.sock
 

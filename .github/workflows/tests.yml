@@ -3,6 +3,9 @@ name: tests
 on:
   pull_request:
     branches: [develop, main]
+  # Uma proposta só aproveita o que a develop guardou: o que outra proposta guardou, ela não vê.
+  push:
+    branches: [develop]
 
 permissions:
   contents: read
@@ -11,8 +14,28 @@ jobs:
   tests:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    env:
+      JANDAIRA_GRADLE: /home/runner/gradle-guardado
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:
           persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ env.JANDAIRA_GRADLE }}/caches
+            ${{ env.JANDAIRA_GRADLE }}/wrapper
+          key: gradle-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties', 'gradle.properties', '*.gradle.kts') }}
+          restore-keys: gradle-
+      # O repositório de pacotes às vezes recusa o primeiro download. Só ele é repetido, nunca os testes.
+      # Sem --info, o Gradle diz "not found" e esconde o motivo.
+      - name: Baixa os plugins do Gradle, em até 3 tentativas
+        run: |
+          for pause in 15 45 0; do
+            docker compose run --rm tests ./gradlew help --info --no-daemon --console=plain && exit 0
+            sleep "$pause"
+          done
+          exit 1
       - run: docker compose run --rm tests
+      # O container escreve como root, e a ação que guarda a pasta precisa ler tudo.
+      - run: sudo chown -R "$(id -u)" "$JANDAIRA_GRADLE"
