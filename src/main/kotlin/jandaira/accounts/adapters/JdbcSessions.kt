@@ -7,6 +7,7 @@ import jandaira.accounts.domain.SessionTokenHash
 import javax.sql.DataSource
 
 private const val INSERT_SESSION = "INSERT INTO accounts.sessions (token_hash, account_id) VALUES (?, ?)"
+private const val DELETE_SESSION = "DELETE FROM accounts.sessions WHERE token_hash = ?"
 private const val SELECT_ACCOUNT_NAME = """
     SELECT account.name FROM accounts.sessions session
     JOIN accounts.accounts account ON account.id = session.account_id
@@ -32,4 +33,13 @@ class JdbcSessions(private val dataSource: DataSource) : Sessions {
                 statement.executeQuery().use { rows -> if (rows.next()) rows.getString(1) else null }
             }
         }
+
+    override fun close(tokenHash: SessionTokenHash) {
+        dataSource.connection.use { connection ->
+            connection.prepareStatement(DELETE_SESSION).use { statement ->
+                statement.setBytes(1, tokenHash.bytes)
+                statement.executeUpdate()
+            }
+        }
+    }
 }

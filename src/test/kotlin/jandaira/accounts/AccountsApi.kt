@@ -24,3 +24,10 @@ fun readSession(token: String? = null): Response {
     if (token != null) request.cookie(SESSION_COOKIE, token)
     return request.get("/api/v1/session")
 }
+
+/** Envia a saída como o site faz, com a proteção CSRF. */
+fun closeSession(token: String? = null): Response {
+    val request = given().header("X-Jandaira-Request", "1")
+    if (token != null) request.cookie(SESSION_COOKIE, token)
+    return request.delete("/api/v1/session")
+}
