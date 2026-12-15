@@ -22,6 +22,10 @@ class EmailConfirmationEntity(
 
     @Column(name = "expires_at")
     var expiresAt: Instant? = null
+
+    /** Nulo até o link ser usado: ele vale uma vez só. */
+    @Column(name = "used_at")
+    var usedAt: Instant? = null
 }
 
 @ApplicationScoped

@@ -2,7 +2,6 @@ package jandaira.accounts.application
 
 import jandaira.accounts.ManualClock
 import jandaira.accounts.domain.ClientNetwork
-import jandaira.accounts.domain.Session
 import jandaira.accounts.domain.SessionToken
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -41,8 +40,17 @@ class SignInTest {
         val ana = accounts.byEmail.getValue("ana@exemplo.com")
         assertEquals(ana.id, opened.session.accountId)
         assertEquals("Ana", opened.session.accountName)
+        assertEquals("ana@exemplo.com", opened.session.accountEmail)
+        assertEquals(false, opened.session.isEmailConfirmed)
         assertEquals(mapOf(opened.token.value to ana.id), sessions.open)
         assertEquals(1, passwordHasher.count)
+    }
+
+    @Test
+    fun `the session says the e-mail is confirmed once the account confirms it`() {
+        accounts.confirmEmail(accounts.byEmail.getValue("ana@exemplo.com").id, clock.instant())
+
+        assertTrue(open("ana@exemplo.com", "Bola#73fim").session.isEmailConfirmed)
     }
 
     @Test
@@ -109,7 +117,7 @@ class SignInTest {
         val ana = accounts.byEmail.getValue("ana@exemplo.com")
         repeat(5) { attempt("ana@exemplo.com", "errada") }
 
-        listOf(Session(ana.id, ana.name), null).forEach {
+        listOf(ana.toSession(), null).forEach {
             assertEquals(FIFTEEN_MINUTES, waitOf(concludeSignIn.execute("ana@exemplo.com", SCHOOL, it, null)))
         }
 

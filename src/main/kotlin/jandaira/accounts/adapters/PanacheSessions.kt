@@ -6,7 +6,8 @@ import jandaira.accounts.domain.AccountId
 import jandaira.accounts.domain.Session
 import jandaira.accounts.domain.SessionTokenHash
 
-// A conta vem na mesma consulta: quem lê a sessão sempre precisa do nome.
+// A conta vem na mesma consulta: quem lê a sessão sempre precisa do nome, do e-mail e se ele está confirmado.
+// Lida a cada pedido, a confirmação feita em outro aparelho vale na próxima página.
 private const val SESSION_WITH_ACCOUNT = "from SessionEntity session join fetch session.account where session.tokenHash = ?1"
 
 @ApplicationScoped
@@ -24,5 +25,8 @@ class PanacheSessions(private val entities: SessionEntities) : Sessions {
         entities.delete("tokenHash = ?1", tokenHash.bytes)
     }
 
-    private fun toSession(entity: SessionEntity) = Session(AccountId(checkNotNull(entity.account.id)), entity.account.name)
+    private fun toSession(entity: SessionEntity): Session {
+        val account = entity.account
+        return Session(AccountId(checkNotNull(account.id)), account.name, account.email, account.emailConfirmedAt != null)
+    }
 }

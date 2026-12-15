@@ -6,7 +6,13 @@ import java.time.Instant
 import javax.sql.DataSource
 
 /** O link de confirmação de uma conta, como está no banco. */
-class ConfirmationRow(val eventId: String, val tokenHash: ByteArray, val sentAt: Instant?, val expiresAt: Instant?)
+class ConfirmationRow(
+    val eventId: String,
+    val tokenHash: ByteArray,
+    val sentAt: Instant?,
+    val expiresAt: Instant?,
+    val usedAt: Instant?,
+)
 
 /** Alcança direto nas tabelas o que a API não conta, para os testes. */
 @ApplicationScoped
@@ -48,12 +54,22 @@ class AccountsDatabase(private val dataSource: DataSource) {
     /** O link de confirmação da conta do e-mail, ou nulo. */
     fun confirmationOf(email: String) = query(
         """
-        SELECT c.event_id, c.token_hash, c.sent_at, c.expires_at FROM accounts.email_confirmations c
+        SELECT c.event_id, c.token_hash, c.sent_at, c.expires_at, c.used_at FROM accounts.email_confirmations c
         JOIN accounts.accounts a ON a.id = c.account_id WHERE a.email = ?
         """,
         email,
-    ) { ConfirmationRow(it.getString(1), it.getBytes(2), it.getTimestamp(3)?.toInstant(), it.getTimestamp(4)?.toInstant()) }
-        .singleOrNull()
+    ) {
+        ConfirmationRow(
+            it.getString(1), it.getBytes(2), it.getTimestamp(3)?.toInstant(), it.getTimestamp(4)?.toInstant(),
+            it.getTimestamp(5)?.toInstant(),
+        )
+    }.singleOrNull()
+
+    /** Quando a conta do e-mail confirmou o e-mail, ou nulo. */
+    fun emailConfirmedAtOf(email: String): Instant? = query(
+        "SELECT email_confirmed_at FROM accounts.accounts WHERE email = ?",
+        email,
+    ) { it.getTimestamp(1)?.toInstant() }.single()
 
     /** Quantas contas têm um link com este resumo. */
     fun countConfirmationsWith(tokenHash: ByteArray): Int =

@@ -96,7 +96,7 @@ class ConfirmationEmailTest {
         assertEquals(stored.sentAt?.plus(Duration.ofDays(7)), stored.expiresAt)
         assertFalse(accounts.everythingAboutTheConfirmationOf(email).contains(code))
         assertEquals(
-            setOf("account_id", "event_id", "token_hash", "sent_at", "expires_at"),
+            setOf("account_id", "event_id", "token_hash", "sent_at", "expires_at", "used_at"),
             accounts.columnsOf("email_confirmations"),
         )
     }

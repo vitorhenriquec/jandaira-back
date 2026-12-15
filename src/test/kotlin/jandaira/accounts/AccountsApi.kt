@@ -65,6 +65,14 @@ private fun send(
     return request.post(path)
 }
 
+/** Pede o nome e o e-mail da conta do link, como a página do link faz: o código vai no corpo. */
+fun readEmailConfirmation(code: String?, token: String? = null): Response =
+    send("/api/v1/email-confirmation/details", mapOf("code" to code), token)
+
+/** Confirma o e-mail, como o botão da página do link faz. */
+fun confirmEmail(code: String?, token: String? = null): Response =
+    send("/api/v1/email-confirmation", mapOf("code" to code), token)
+
 fun readSession(token: String? = null): Response {
     val request = given()
     if (token != null) request.cookie(SESSION_COOKIE, token)

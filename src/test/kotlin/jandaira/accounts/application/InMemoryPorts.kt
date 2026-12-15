@@ -18,15 +18,25 @@ import java.util.UUID
 class InMemoryAccounts : Accounts {
     val byEmail = mutableMapOf<String, Account>()
 
+    /** Quando cada conta confirmou o e-mail. */
+    val emailConfirmedAt = mutableMapOf<AccountId, Instant>()
+
     override fun add(name: PersonName, email: Email, passwordHash: PasswordHash): AccountId? {
         if (email.value in byEmail) return null
-        return AccountId(UUID.randomUUID()).also { byEmail[email.value] = Account(it, name.value, passwordHash) }
+        return AccountId(UUID.randomUUID()).also {
+            byEmail[email.value] = Account(it, name.value, email.value, passwordHash, isEmailConfirmed = false)
+        }
     }
 
-    override fun findByEmail(email: Email): Account? = byEmail[email.value]
+    override fun findByEmail(email: Email): Account? =
+        byEmail[email.value]?.let { Account(it.id, it.name, it.email, it.passwordHash, it.id in emailConfirmedAt) }
 
     override fun find(account: AccountId): AccountContact? =
         byEmail.entries.firstOrNull { it.value.id == account }?.let { AccountContact(it.value.name, it.key) }
+
+    override fun confirmEmail(account: AccountId, confirmedAt: Instant) {
+        emailConfirmedAt.putIfAbsent(account, confirmedAt)
+    }
 }
 
 class InMemoryAccountEvents : AccountEvents {

@@ -11,7 +11,13 @@ import java.util.UUID
 fun requestAt(millis: Long): UUID = UUID((millis shl 16) or 0x7000L, Long.MIN_VALUE + 1)
 
 class InMemoryEmailConfirmations : EmailConfirmations {
-    class Confirmation(val request: UUID, val tokenHash: String, var sentAt: Instant? = null, var expiresAt: Instant? = null)
+    class Confirmation(
+        val request: UUID,
+        val tokenHash: String,
+        var sentAt: Instant? = null,
+        var expiresAt: Instant? = null,
+        var usedAt: Instant? = null,
+    )
 
     val byAccount = mutableMapOf<AccountId, Confirmation>()
 
@@ -32,6 +38,21 @@ class InMemoryEmailConfirmations : EmailConfirmations {
         confirmation.expiresAt = expiresAt
     }
 
+    override fun findValid(tokenHash: ConfirmationTokenHash, now: Instant): AccountId? =
+        byAccount.entries.firstOrNull { (_, it) -> it.isValid(tokenHash, now) }?.key
+
+    override fun markUsed(tokenHash: ConfirmationTokenHash, usedAt: Instant): Boolean {
+        val confirmation = byAccount.values.firstOrNull { it.isValid(tokenHash, usedAt) } ?: return false
+        confirmation.usedAt = usedAt
+        return true
+    }
+
+    // Como no PostgreSQL, um prazo nulo nunca é maior que "agora".
+    private fun Confirmation.isValid(hash: ConfirmationTokenHash, now: Instant): Boolean {
+        val deadline = expiresAt ?: return false
+        return tokenHash == String(hash.bytes) && usedAt == null && now < deadline
+    }
+
     private fun unsigned(id: UUID) = id.mostSignificantBits.toULong() to id.leastSignificantBits.toULong()
 
     private operator fun Pair<ULong, ULong>.compareTo(other: Pair<ULong, ULong>) =
@@ -40,9 +61,12 @@ class InMemoryEmailConfirmations : EmailConfirmations {
 
 /** Códigos "link-1", "link-2"... O resumo é o próprio código ao contrário. */
 class NumberedConfirmationTokens : ConfirmationTokens {
-    private var last = 0
+    private var count = 0
 
-    override fun generate() = ConfirmationToken("link-${++last}")
+    /** O último código sorteado, mesmo que a mensagem dele não tenha saído. */
+    val last get() = ConfirmationToken("link-$count")
+
+    override fun generate() = ConfirmationToken("link-${++count}")
 
     override fun hash(token: ConfirmationToken) = ConfirmationTokenHash(token.value.reversed().toByteArray())
 }

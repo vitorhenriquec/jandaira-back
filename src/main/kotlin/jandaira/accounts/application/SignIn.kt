@@ -38,7 +38,7 @@ class SignIn(
         // Sem conta, o cálculo acontece do mesmo jeito: o tempo da resposta não pode dizer se ela existe.
         val passwordHash = account?.passwordHash ?: passwordHasher.decoyHash
         val matches = passwordHasher.matches(PasswordAttempt(passwordText), passwordHash)
-        return if (account != null && matches) Session(account.id, account.name) else null
+        return if (account != null && matches) account.toSession() else null
     }
 
     private fun findAccount(emailText: String): Account? =

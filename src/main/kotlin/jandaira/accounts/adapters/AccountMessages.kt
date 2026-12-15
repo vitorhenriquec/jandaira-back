@@ -1,5 +1,6 @@
 package jandaira.accounts.adapters
 
+import jandaira.accounts.domain.AccountContact
 import jandaira.accounts.domain.Session
 import org.eclipse.microprofile.openapi.annotations.media.Schema
 import java.util.UUID
@@ -37,4 +38,26 @@ class SessionResponse(session: Session) {
 
     @get:Schema(required = true, description = "Nome da pessoa que está com a conta aberta.")
     val accountName: String = session.accountName
+
+    @get:Schema(required = true, description = "E-mail da conta, para o aviso de confirmação.")
+    val accountEmail: String = session.accountEmail
+
+    @get:Schema(required = true, description = "Falso até a pessoa confirmar o e-mail pelo link da mensagem.")
+    val emailConfirmed: Boolean = session.isEmailConfirmed
+}
+
+/** Não é "data class" porque o toString mostraria o código do link. */
+@Schema(name = "EmailConfirmationRequest")
+class EmailConfirmationRequest(code: String?) {
+    @get:Schema(required = true, description = "O código do link, que vem depois do #. Campo que não vem vale como vazio.")
+    val code: String = code.orEmpty()
+}
+
+@Schema(name = "EmailConfirmationDetails")
+class EmailConfirmationDetails(contact: AccountContact) {
+    @get:Schema(required = true, description = "Nome da conta do link, para a pessoa conferir se é a dela.")
+    val accountName: String = contact.name
+
+    @get:Schema(required = true, description = "E-mail da conta do link.")
+    val accountEmail: String = contact.email
 }

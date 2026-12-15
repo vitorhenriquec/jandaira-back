@@ -22,6 +22,8 @@ class CreateAccountTest {
         val account = accounts.byEmail.getValue("ana@exemplo.com")
         assertEquals("Ana", opened.session.accountName)
         assertEquals(account.id, opened.session.accountId)
+        assertEquals("ana@exemplo.com", opened.session.accountEmail)
+        assertEquals(false, opened.session.isEmailConfirmed, "a conta nasce sem o e-mail confirmado")
         assertEquals(mapOf(opened.token.value to account.id), sessions.open)
     }
 
