@@ -98,7 +98,8 @@ class AccountsLogTest {
         listOf("select ", "insert into", "update ", "delete from").forEach { assertFalse(lowerCaseLog.contains(it), log) }
         listOf(email, address).forEach { assertFalse(log.contains(it), log) }
         // Um e-mail recusado pela regra única sairia aqui, em "Key (email)=(...)".
-        assertFalse(databaseLog().contains(email), databaseLog())
+        val databaseLog = databaseLog()
+        listOf(email, "accounts_email_key").forEach { assertFalse(databaseLog.contains(it), databaseLog) }
     }
 
     private fun databaseLog(): String = LogUtils.getOutput(

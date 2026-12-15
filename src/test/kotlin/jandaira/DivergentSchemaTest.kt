@@ -23,6 +23,7 @@ class DivergentSchemaTest {
     @Launch(exitCode = 1)
     fun `the API does not start when a table differs from its entity, and says which column`(result: LaunchResult) {
         val output = result.output + result.errorOutput
-        assertTrue(output.contains("account_id"), output)
+        // A mensagem do Hibernate, e não só o nome da coluna, que também está no SQL da migração.
+        assertTrue(output.contains("missing column [account_id]"), output)
     }
 }

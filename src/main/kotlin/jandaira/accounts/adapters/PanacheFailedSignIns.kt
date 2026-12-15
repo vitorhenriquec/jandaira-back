@@ -12,7 +12,7 @@ import javax.crypto.spec.SecretKeySpec
 
 private const val HMAC_ALGORITHM = "HmacSHA256"
 
-// O único SQL nativo: o ORM não conhece a trava. A função devolve void, que o Hibernate não sabe ler.
+// SQL nativo: o ORM não conhece a trava. A função devolve void, que o Hibernate não sabe ler.
 private const val LOCK = "SELECT true FROM pg_advisory_xact_lock(?1)"
 private val NEWEST_FIRST = Sort.descending("failedAt")
 
