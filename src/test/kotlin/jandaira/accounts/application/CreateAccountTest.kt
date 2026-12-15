@@ -1,5 +1,6 @@
 package jandaira.accounts.application
 
+import jandaira.accounts.ManualClock
 import jandaira.accounts.domain.AccountField
 import jandaira.accounts.domain.Violation
 import jandaira.accounts.domain.ViolationCode
@@ -12,8 +13,11 @@ class CreateAccountTest {
     private val sessions = InMemorySessions()
     private val passwordHasher = CountingPasswordHasher()
     private val events = InMemoryAccountEvents()
-    private val createAccount =
-        CreateAccount(accounts, passwordHasher, OpenSession(sessions, NumberedSessionTokens()), events)
+    private val confirmationRequests = InMemoryConfirmationRequests()
+    private val clock = ManualClock()
+    private val createAccount = CreateAccount(
+        accounts, passwordHasher, OpenSession(sessions, NumberedSessionTokens()), events, confirmationRequests, clock,
+    )
 
     @Test
     fun `creates the account and opens its session`() {
@@ -32,6 +36,13 @@ class CreateAccountTest {
         val opened = created(createAccount.execute("Ana", "ana@exemplo.com", "Bola#73fim", null))
 
         assertEquals(listOf(opened.session.accountId), events.confirmationsRequested)
+    }
+
+    @Test
+    fun `counts the confirmation message of the sign-up in the limit of the e-mail`() {
+        createAccount.execute("Ana", " Ana@Exemplo.com", "Bola#73fim", null)
+
+        assertEquals(mapOf("ana@exemplo.com" to listOf(clock.instant())), confirmationRequests.byEmail)
     }
 
     @Test
@@ -57,6 +68,7 @@ class CreateAccountTest {
         )
         assertTrue(accounts.byEmail.isEmpty())
         assertTrue(events.confirmationsRequested.isEmpty())
+        assertTrue(confirmationRequests.byEmail.isEmpty())
         assertEquals(0, passwordHasher.count, "calcular o resumo é caro; dado ruim não deve chegar lá")
     }
 
@@ -69,6 +81,7 @@ class CreateAccountTest {
         assertEquals(AccountCreation.EmailAlreadyUsed, result)
         assertEquals(setOf(previous.token.value), sessions.open.keys)
         assertEquals(listOf(previous.session.accountId), events.confirmationsRequested, "só o da primeira conta")
+        assertEquals(1, confirmationRequests.byEmail.getValue("ana@exemplo.com").size, "só o pedido da primeira conta")
     }
 
     private fun created(result: AccountCreation) = (result as AccountCreation.Created).openedSession
