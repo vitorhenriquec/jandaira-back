@@ -53,7 +53,7 @@ O link da mensagem leva a `JANDAIRA_ENDERECO_PUBLICO`, por padrão `https://jand
 
 ## Organização
 
-Cada módulo fica em `src/main/kotlin/jandaira/<módulo>` e tem o próprio esquema no PostgreSQL. O pacote `http` traz o que é comum a todos: o formato dos erros e a proteção CSRF. O pacote `worker` diz se a aplicação roda como worker.
+Cada módulo fica em `src/main/kotlin/jandaira/<módulo>` e tem o próprio esquema no PostgreSQL. O pacote `http` traz o que é comum a todos: o formato dos erros e a proteção CSRF. O pacote `worker` diz se a aplicação roda como worker. O esquema `common` guarda só o que todos os módulos compartilham, como a função `common.set_updated_at()`, que grava o carimbo `updated_at`.
 
 | Módulo | É dono de |
 |---|---|
