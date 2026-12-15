@@ -46,6 +46,10 @@ dependencies {
     implementation("io.quarkiverse.opensearch:quarkus-opensearch-transport-apache:4.0.1")
     // OpenBao, compatível com a API do Vault
     implementation("io.quarkiverse.vault:quarkus-vault:5.0.0")
+    // Worker: lê a outbox no tempo certo, publica no NATS e envia os e-mails por SMTP
+    implementation("io.quarkus:quarkus-scheduler")
+    implementation("io.quarkus:quarkus-mailer")
+    implementation("io.nats:jnats:2.27.0")
 
     testImplementation("io.quarkus:quarkus-junit")
     testImplementation("io.rest-assured:rest-assured")

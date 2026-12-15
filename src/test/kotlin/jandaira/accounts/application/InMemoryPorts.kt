@@ -1,6 +1,7 @@
 package jandaira.accounts.application
 
 import jandaira.accounts.domain.Account
+import jandaira.accounts.domain.AccountContact
 import jandaira.accounts.domain.AccountId
 import jandaira.accounts.domain.ClientNetwork
 import jandaira.accounts.domain.Email
@@ -23,6 +24,17 @@ class InMemoryAccounts : Accounts {
     }
 
     override fun findByEmail(email: Email): Account? = byEmail[email.value]
+
+    override fun find(account: AccountId): AccountContact? =
+        byEmail.entries.firstOrNull { it.value.id == account }?.let { AccountContact(it.value.name, it.key) }
+}
+
+class InMemoryAccountEvents : AccountEvents {
+    val confirmationsRequested = mutableListOf<AccountId>()
+
+    override fun confirmationRequested(account: AccountId) {
+        confirmationsRequested += account
+    }
 }
 
 class InMemorySessions : Sessions {

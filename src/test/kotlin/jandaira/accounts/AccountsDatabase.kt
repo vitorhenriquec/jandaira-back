@@ -2,12 +2,19 @@ package jandaira.accounts
 
 import jakarta.enterprise.context.ApplicationScoped
 import java.sql.ResultSet
+import java.time.Instant
 import javax.sql.DataSource
+
+/** O link de confirmação de uma conta, como está no banco. */
+class ConfirmationRow(val eventId: String, val tokenHash: ByteArray, val sentAt: Instant?, val expiresAt: Instant?)
 
 /** Alcança direto nas tabelas o que a API não conta, para os testes. */
 @ApplicationScoped
 class AccountsDatabase(private val dataSource: DataSource) {
     fun countAccounts() = query("SELECT count(*) FROM accounts.accounts") { it.getInt(1) }.single()
+
+    fun countAccountsWith(email: String) =
+        query("SELECT count(*) FROM accounts.accounts WHERE email = ?", email) { it.getInt(1) }.single()
 
     fun countSessions() = query("SELECT count(*) FROM accounts.sessions") { it.getInt(1) }.single()
 
@@ -34,6 +41,37 @@ class AccountsDatabase(private val dataSource: DataSource) {
 
     /** Todas as entradas erradas, como texto. */
     fun failedSignIns() = query("SELECT f::text FROM accounts.failed_sign_ins f") { it.getString(1) }
+
+    fun accountIdOf(email: String) =
+        query("SELECT id FROM accounts.accounts WHERE email = ?", email) { it.getString(1) }.single()
+
+    /** O link de confirmação da conta do e-mail, ou nulo. */
+    fun confirmationOf(email: String) = query(
+        """
+        SELECT c.event_id, c.token_hash, c.sent_at, c.expires_at FROM accounts.email_confirmations c
+        JOIN accounts.accounts a ON a.id = c.account_id WHERE a.email = ?
+        """,
+        email,
+    ) { ConfirmationRow(it.getString(1), it.getBytes(2), it.getTimestamp(3)?.toInstant(), it.getTimestamp(4)?.toInstant()) }
+        .singleOrNull()
+
+    /** Quantas contas têm um link com este resumo. */
+    fun countConfirmationsWith(tokenHash: ByteArray): Int =
+        dataSource.connection.use { connection ->
+            connection.prepareStatement("SELECT count(*) FROM accounts.email_confirmations WHERE token_hash = ?").use {
+                it.setBytes(1, tokenHash)
+                it.executeQuery().use { rows -> rows.next(); rows.getInt(1) }
+            }
+        }
+
+    /** Tudo o que o banco sabe do link de confirmação da conta, em um só texto. */
+    fun everythingAboutTheConfirmationOf(email: String) = query(
+        """
+        SELECT c::text FROM accounts.email_confirmations c
+        JOIN accounts.accounts a ON a.id = c.account_id WHERE a.email = ?
+        """,
+        email,
+    ) { it.getString(1) }.single()
 
     fun columnsOf(table: String) = query(
         "SELECT column_name FROM information_schema.columns WHERE table_schema = 'accounts' AND table_name = ?",
