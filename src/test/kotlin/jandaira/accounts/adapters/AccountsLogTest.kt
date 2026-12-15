@@ -16,7 +16,9 @@ import org.eclipse.microprofile.config.ConfigProvider
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.Executors
 import java.util.logging.Handler
 import java.util.logging.LogManager
 import java.util.logging.LogRecord
@@ -73,6 +75,31 @@ class AccountsLogTest {
         assertTrue(log.contains("fim do teste"), "o teste não estava lendo o log")
         listOf(email, address, "2001:db8", key).forEach { assertFalse(log.contains(it), log) }
     }
+
+    @Test
+    fun `the log never shows SQL nor data when requests compete for the database`() {
+        val email = newEmail()
+        val address = newNetwork()
+
+        val log = logWhile {
+            val signUps = atTheSameTime(8) { createAccount(email = email).statusCode }
+            val failures = atTheSameTime(8) { signIn(email, "errada", address = address).statusCode }
+            assertTrue(signUps.contains(409) && failures.contains(429), "os pedidos não chegaram a competir")
+            Logger.getLogger("jandaira.test").info("fim do teste")
+        }
+
+        assertTrue(log.contains("fim do teste"), "o teste não estava lendo o log")
+        // Ligado, o Hibernate escreveria o SQL direto na saída padrão, que este teste não consegue ler.
+        assertFalse(ConfigProvider.getConfig().getValue("quarkus.hibernate-orm.log.sql", Boolean::class.java))
+        val lowerCaseLog = log.lowercase()
+        listOf("select ", "insert into", "update ", "delete from").forEach { assertFalse(lowerCaseLog.contains(it), log) }
+        listOf(email, address).forEach { assertFalse(log.contains(it), log) }
+    }
+
+    private fun atTheSameTime(count: Int, action: () -> Int): List<Int> =
+        Executors.newFixedThreadPool(count).use { pool ->
+            pool.invokeAll(List(count) { Callable(action) }).map { it.get() }
+        }
 
     /** JSON quebrado: o erro do leitor costuma trazer um pedaço do que foi enviado. */
     private fun sendRaw(body: String, path: String = "/api/v1/accounts") {
