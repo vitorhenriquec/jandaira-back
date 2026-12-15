@@ -3,9 +3,12 @@ package jandaira
 import com.tngtech.archunit.core.domain.JavaClasses
 import com.tngtech.archunit.core.importer.ClassFileImporter
 import com.tngtech.archunit.core.importer.ImportOption
+import com.tngtech.archunit.lang.ArchRule
 import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes
 import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses
 import com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices
+import jandaira.samples.adapters.AdapterUsingDataSource
+import jandaira.samples.application.ApplicationClassUsingJpa
 import jandaira.samples.domain.DomainClassUsingDatabase
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -27,6 +30,14 @@ private val LANGUAGE = arrayOf(
 private val DOMAIN_IS_PURE_KOTLIN = classes().that().resideInAPackage("jandaira.*.domain..")
     .should().onlyDependOnClassesThat().resideInAnyPackage(*LANGUAGE, "jandaira.*.domain..")
     .allowEmptyShould(true)
+
+// O banco se acessa pelo Panache (AD-32); os testes ainda podem ler as tabelas direto.
+private val DATABASE_ONLY_THROUGH_PANACHE = noClasses().should().dependOnClassesThat()
+    .resideInAnyPackage("java.sql..", "javax.sql..")
+
+private val PERSISTENCE_ONLY_IN_ADAPTERS = noClasses()
+    .that().resideInAnyPackage("jandaira.*.domain..", "jandaira.*.application..")
+    .should().dependOnClassesThat().resideInAnyPackage("jakarta.persistence..", "org.hibernate..", "io.quarkus.hibernate..")
 
 /** Os módulos ainda estão vazios; estas regras valem desde a primeira classe. */
 class ArchitectureTest {
@@ -73,5 +84,30 @@ class ArchitectureTest {
     @Test
     fun `modules do not depend on each other in a cycle`() {
         slices().matching("jandaira.(*)..").should().beFreeOfCycles().allowEmptyShould(true).check(productionClasses)
+    }
+
+    @Test
+    fun `production code reaches the database only through Panache`() {
+        DATABASE_ONLY_THROUGH_PANACHE.check(productionClasses)
+    }
+
+    @Test
+    fun `database rule rejects an adapter that uses a DataSource`() {
+        assertRejects(DATABASE_ONLY_THROUGH_PANACHE, AdapterUsingDataSource::class.java, "javax.sql.DataSource")
+    }
+
+    @Test
+    fun `JPA and Hibernate stay in adapters`() {
+        PERSISTENCE_ONLY_IN_ADAPTERS.check(productionClasses)
+    }
+
+    @Test
+    fun `persistence rule rejects an application class that uses JPA`() {
+        assertRejects(PERSISTENCE_ONLY_IN_ADAPTERS, ApplicationClassUsingJpa::class.java, "jakarta.persistence.EntityManager")
+    }
+
+    private fun assertRejects(rule: ArchRule, violatingClass: Class<*>, reason: String) {
+        val failure = assertThrows(AssertionError::class.java) { rule.check(ClassFileImporter().importClasses(violatingClass)) }
+        assertTrue(failure.message.orEmpty().contains(reason), "a regra reprovou por outro motivo: $failure")
     }
 }
