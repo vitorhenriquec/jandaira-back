@@ -1,6 +1,8 @@
 package jandaira
 
+import com.tngtech.archunit.core.domain.JavaCall.Predicates.target
 import com.tngtech.archunit.core.domain.JavaClasses
+import com.tngtech.archunit.core.domain.properties.HasName.Predicates.name
 import com.tngtech.archunit.core.importer.ClassFileImporter
 import com.tngtech.archunit.core.importer.ImportOption
 import com.tngtech.archunit.lang.ArchRule
@@ -8,6 +10,7 @@ import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes
 import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses
 import com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices
 import jandaira.samples.adapters.AdapterUsingDataSource
+import jandaira.samples.adapters.AdapterUsingNativeSql
 import jandaira.samples.application.ApplicationClassUsingJpa
 import jandaira.samples.domain.DomainClassUsingDatabase
 import org.junit.jupiter.api.Assertions.assertThrows
@@ -38,6 +41,11 @@ private val DATABASE_ONLY_THROUGH_PANACHE = noClasses().should().dependOnClasses
 private val PERSISTENCE_ONLY_IN_ADAPTERS = noClasses()
     .that().resideInAnyPackage("jandaira.*.domain..", "jandaira.*.application..")
     .should().dependOnClassesThat().resideInAnyPackage("jakarta.persistence..", "org.hibernate..", "io.quarkus.hibernate..")
+
+// SQL nativo só na trava das tentativas (AD-27): o ORM não conhece pg_advisory_xact_lock.
+private val NATIVE_SQL_ONLY_IN_THE_LOCK = noClasses()
+    .that().doNotHaveFullyQualifiedName("jandaira.accounts.adapters.PanacheFailedSignIns")
+    .should().callMethodWhere(target(name("createNativeQuery")))
 
 /** Os módulos ainda estão vazios; estas regras valem desde a primeira classe. */
 class ArchitectureTest {
@@ -104,6 +112,16 @@ class ArchitectureTest {
     @Test
     fun `persistence rule rejects an application class that uses JPA`() {
         assertRejects(PERSISTENCE_ONLY_IN_ADAPTERS, ApplicationClassUsingJpa::class.java, "jakarta.persistence.EntityManager")
+    }
+
+    @Test
+    fun `native SQL stays in the sign-in lock`() {
+        NATIVE_SQL_ONLY_IN_THE_LOCK.check(productionClasses)
+    }
+
+    @Test
+    fun `native SQL rule rejects an adapter that writes its own SQL`() {
+        assertRejects(NATIVE_SQL_ONLY_IN_THE_LOCK, AdapterUsingNativeSql::class.java, "createNativeQuery")
     }
 
     private fun assertRejects(rule: ArchRule, violatingClass: Class<*>, reason: String) {

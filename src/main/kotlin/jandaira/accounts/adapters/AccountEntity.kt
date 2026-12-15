@@ -6,6 +6,7 @@ import jakarta.persistence.Column
 import jakarta.persistence.Entity
 import jakarta.persistence.Id
 import jakarta.persistence.Table
+import org.hibernate.annotations.UuidGenerator
 import java.util.UUID
 
 /** Linha de `accounts.accounts`. Só os adaptadores a conhecem; o resto do código usa `Account`. */
@@ -16,8 +17,8 @@ class AccountEntity(
     @Column(name = "email") var email: String,
     @Column(name = "password_hash") var passwordHash: String,
 ) {
-    // Gerado pelo DEFAULT uuidv7() da tabela: a conta só é gravada pelo INSERT de PanacheAccounts.
     @Id
+    @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
     @Column(name = "id")
     var id: UUID? = null
 }

@@ -7,22 +7,24 @@ import jandaira.accounts.domain.AccountId
 import jandaira.accounts.domain.Email
 import jandaira.accounts.domain.PasswordHash
 import jandaira.accounts.domain.PersonName
-import java.util.UUID
 
-// SQL nativo, e não persist: com ON CONFLICT, o e-mail repetido não vira erro do banco, que o escreveria no log.
+// Com ON CONFLICT, o e-mail repetido não vira erro do banco, que o escreveria no log. O Hibernate o traduz para o PostgreSQL.
 private const val INSERT_ACCOUNT = """
-    INSERT INTO accounts.accounts (name, email, password_hash) VALUES (?1, ?2, ?3)
-    ON CONFLICT (email) DO NOTHING RETURNING id
+    insert into AccountEntity (name, email, passwordHash) values (:name, :email, :passwordHash)
+    on conflict (email) do nothing
 """
 
 @ApplicationScoped
 class PanacheAccounts(private val entities: AccountEntities) : Accounts {
-    override fun add(name: PersonName, email: Email, passwordHash: PasswordHash): AccountId? =
-        entities.getEntityManager().createNativeQuery(INSERT_ACCOUNT, UUID::class.java)
-            .setParameter(1, name.value)
-            .setParameter(2, email.value)
-            .setParameter(3, passwordHash.encoded)
-            .resultList.firstOrNull()?.let(::AccountId)
+    override fun add(name: PersonName, email: Email, passwordHash: PasswordHash): AccountId? {
+        val inserted = entities.getSession().createMutationQuery(INSERT_ACCOUNT)
+            .setParameter("name", name.value)
+            .setParameter("email", email.value)
+            .setParameter("passwordHash", passwordHash.encoded)
+            .execute()
+        // O HQL não tem RETURNING: o id gerado pelo Hibernate é lido depois.
+        return if (inserted == 0) null else findByEmail(email)?.id
+    }
 
     override fun findByEmail(email: Email): Account? =
         entities.find("email = ?1", email.value).firstResult()?.let(::toAccount)
