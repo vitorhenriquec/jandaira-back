@@ -1,14 +1,25 @@
 package jandaira.accounts
 
+import io.restassured.RestAssured
 import io.restassured.RestAssured.given
 import io.restassured.http.ContentType
 import io.restassured.response.Response
+import io.restassured.specification.RequestSpecification
+import java.net.InetAddress
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
 import java.util.UUID
+import kotlin.random.Random
 
 const val SESSION_COOKIE = "__Host-jandaira-session"
 const val VALID_PASSWORD = "Bola#73fim"
 
 fun newEmail() = "ana-${UUID.randomUUID()}@exemplo.com"
+
+/** Cada teste dos limites usa a própria rede, para os erros de um não barrarem o outro. */
+fun newNetwork() = "10.${Random.nextInt(256)}.${Random.nextInt(256)}.${Random.nextInt(1, 255)}"
 
 /** Envia o cadastro como o site faz, com a proteção CSRF. */
 fun createAccount(
@@ -18,12 +29,38 @@ fun createAccount(
     token: String? = null,
 ): Response = send("/api/v1/accounts", mapOf("name" to name, "email" to email, "password" to password), token)
 
-/** Envia a entrada como o site faz. O código é o da conta que já estava aberta neste navegador. */
-fun signIn(email: String?, password: String? = VALID_PASSWORD, token: String? = null): Response =
-    send("/api/v1/session", mapOf("email" to email, "password" to password), token)
+/**
+ * Envia a entrada como o site faz. O código é o da conta que já estava aberta neste navegador, e o endereço,
+ * o que o Caddy escreveria.
+ */
+fun signIn(
+    email: String?,
+    password: String? = VALID_PASSWORD,
+    token: String? = null,
+    address: String? = null,
+): Response {
+    val request = if (address == null) given() else given().header("X-Forwarded-For", address)
+    return send("/api/v1/session", mapOf("email" to email, "password" to password), token, request)
+}
 
-private fun send(path: String, body: Map<String, String?>, token: String?): Response {
-    val request = given().header("X-Jandaira-Request", "1").contentType(ContentType.JSON).body(body)
+/** Envia a entrada sem passar pelo Caddy: sai de outro endereço, com um X-Forwarded-For inventado. */
+fun signInAroundCaddy(email: String, password: String, inventedAddress: String): HttpResponse<String> {
+    val request = HttpRequest.newBuilder(URI("http://127.0.0.1:${RestAssured.port}/api/v1/session"))
+        .header("X-Forwarded-For", inventedAddress)
+        .header("X-Jandaira-Request", "1").header("Content-Type", "application/json")
+        .POST(HttpRequest.BodyPublishers.ofString("""{"email":"$email","password":"$password"}"""))
+    return HttpClient.newBuilder().localAddress(InetAddress.ofLiteral("127.0.0.2")).build().use {
+        it.send(request.build(), HttpResponse.BodyHandlers.ofString())
+    }
+}
+
+private fun send(
+    path: String,
+    body: Map<String, String?>,
+    token: String?,
+    request: RequestSpecification = given(),
+): Response {
+    request.header("X-Jandaira-Request", "1").contentType(ContentType.JSON).body(body)
     if (token != null) request.cookie(SESSION_COOKIE, token)
     return request.post(path)
 }

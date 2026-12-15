@@ -10,7 +10,9 @@ import jandaira.accounts.VALID_PASSWORD
 import jandaira.accounts.closeSession
 import jandaira.accounts.createAccount
 import jandaira.accounts.newEmail
+import jandaira.accounts.newNetwork
 import jandaira.accounts.signIn
+import org.eclipse.microprofile.config.ConfigProvider
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -50,6 +52,26 @@ class AccountsLogTest {
         assertTrue(log.contains("fim do teste"), "o teste não estava lendo o log")
         listOf(name, email, VALID_PASSWORD, refusedPassword, token, signInToken)
             .forEach { assertFalse(log.contains(it), log) }
+    }
+
+    @Test
+    fun `the log never shows e-mail, network or key when there are too many attempts`() {
+        val email = newEmail()
+        val address = newNetwork()
+        val anotherAddress = "2001:db8:aaaa:bbbb::1"
+        val key = ConfigProvider.getConfig().getValue("contas.chave-hmac", String::class.java)
+
+        val log = logWhile {
+            repeat(5) { signIn(email, "errada", address = address).then().statusCode(401) }
+            signIn(email, address = address).then().statusCode(429)
+            signIn(email, "errada", address = anotherAddress).then().statusCode(401)
+            // Nem um endereço que não é IP, que o Caddy nunca escreveria, aparece na falha.
+            signIn(email, address = "endereco-$address").then().statusCode(500)
+            Logger.getLogger("jandaira.test").info("fim do teste")
+        }
+
+        assertTrue(log.contains("fim do teste"), "o teste não estava lendo o log")
+        listOf(email, address, "2001:db8", key).forEach { assertFalse(log.contains(it), log) }
     }
 
     /** JSON quebrado: o erro do leitor costuma trazer um pedaço do que foi enviado. */

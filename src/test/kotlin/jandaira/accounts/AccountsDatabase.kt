@@ -32,6 +32,9 @@ class AccountsDatabase(private val dataSource: DataSource) {
         email,
     ) { it.getString(1) }.single()
 
+    /** Todas as entradas erradas, como texto. */
+    fun failedSignIns() = query("SELECT f::text FROM accounts.failed_sign_ins f") { it.getString(1) }
+
     fun columnsOf(table: String) = query(
         "SELECT column_name FROM information_schema.columns WHERE table_schema = 'accounts' AND table_name = ?",
         table,
