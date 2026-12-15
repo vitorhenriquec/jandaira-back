@@ -1,41 +1,31 @@
 package jandaira.accounts.adapters
 
 import jakarta.enterprise.context.ApplicationScoped
-import jakarta.persistence.PersistenceException
 import jandaira.accounts.application.Accounts
 import jandaira.accounts.domain.Account
 import jandaira.accounts.domain.AccountId
 import jandaira.accounts.domain.Email
 import jandaira.accounts.domain.PasswordHash
 import jandaira.accounts.domain.PersonName
-import org.hibernate.exception.ConstraintViolationException
+import java.util.UUID
 
-// Nome que o PostgreSQL dá à regra UNIQUE do e-mail, em V2__accounts_and_sessions.sql.
-private const val UNIQUE_EMAIL = "accounts_email_key"
+// SQL nativo, e não persist: com ON CONFLICT, o e-mail repetido não vira erro do banco, que o escreveria no log.
+private const val INSERT_ACCOUNT = """
+    INSERT INTO accounts.accounts (name, email, password_hash) VALUES (?1, ?2, ?3)
+    ON CONFLICT (email) DO NOTHING RETURNING id
+"""
 
 @ApplicationScoped
 class PanacheAccounts(private val entities: AccountEntities) : Accounts {
-    override fun add(name: PersonName, email: Email, passwordHash: PasswordHash): AccountId? {
-        if (findEntity(email) != null) return null
-        val entity = AccountEntity(name.value, email.value, passwordHash.encoded)
-        try {
-            // Grava já, e não no fim da transação, para a recusa do banco chegar aqui.
-            entities.persistAndFlush(entity)
-        } catch (failure: PersistenceException) {
-            // Dois cadastros juntos: o outro gravou entre a consulta e a gravação. A transação será desfeita.
-            if (isRepeatedEmail(failure)) return null
-            throw failure
-        }
-        return AccountId(checkNotNull(entity.id))
-    }
+    override fun add(name: PersonName, email: Email, passwordHash: PasswordHash): AccountId? =
+        entities.getEntityManager().createNativeQuery(INSERT_ACCOUNT, UUID::class.java)
+            .setParameter(1, name.value)
+            .setParameter(2, email.value)
+            .setParameter(3, passwordHash.encoded)
+            .resultList.firstOrNull()?.let(::AccountId)
 
-    override fun findByEmail(email: Email): Account? = findEntity(email)?.let(::toAccount)
-
-    private fun findEntity(email: Email) = entities.find("email = ?1", email.value).firstResult()
-
-    private fun isRepeatedEmail(failure: Throwable) = generateSequence(failure) { it.cause }
-        .filterIsInstance<ConstraintViolationException>()
-        .any { it.constraintName == UNIQUE_EMAIL }
+    override fun findByEmail(email: Email): Account? =
+        entities.find("email = ?1", email.value).firstResult()?.let(::toAccount)
 
     private fun toAccount(entity: AccountEntity) =
         Account(AccountId(checkNotNull(entity.id)), entity.name, PasswordHash(entity.passwordHash))

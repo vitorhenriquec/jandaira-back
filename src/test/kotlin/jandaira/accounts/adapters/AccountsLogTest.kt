@@ -4,6 +4,7 @@ import io.quarkus.test.common.WithTestResource
 import io.quarkus.test.junit.QuarkusTest
 import io.restassured.RestAssured.given
 import io.restassured.http.ContentType
+import jandaira.DATABASE_CONTAINER
 import jandaira.ServicesTestResource
 import jandaira.accounts.SESSION_COOKIE
 import jandaira.accounts.VALID_PASSWORD
@@ -16,6 +17,8 @@ import org.eclipse.microprofile.config.ConfigProvider
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.testcontainers.DockerClientFactory
+import org.testcontainers.utility.LogUtils
 import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.Executors
@@ -94,7 +97,14 @@ class AccountsLogTest {
         val lowerCaseLog = log.lowercase()
         listOf("select ", "insert into", "update ", "delete from").forEach { assertFalse(lowerCaseLog.contains(it), log) }
         listOf(email, address).forEach { assertFalse(log.contains(it), log) }
+        // Um e-mail recusado pela regra única sairia aqui, em "Key (email)=(...)".
+        assertFalse(databaseLog().contains(email), databaseLog())
     }
+
+    private fun databaseLog(): String = LogUtils.getOutput(
+        DockerClientFactory.instance().client(),
+        ConfigProvider.getConfig().getValue(DATABASE_CONTAINER, String::class.java),
+    )
 
     private fun atTheSameTime(count: Int, action: () -> Int): List<Int> =
         Executors.newFixedThreadPool(count).use { pool ->

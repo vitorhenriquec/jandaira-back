@@ -15,6 +15,9 @@ private const val OPENBAO_PORT = 8200
 private const val RUSTFS_PORT = 9000
 private const val OPENSEARCH_PORT = 9200
 
+/** Chave de configuração com o id do container do PostgreSQL. */
+const val DATABASE_CONTAINER = "jandaira.teste.banco-container"
+
 private val STARTUP_TIMEOUT = Duration.ofMinutes(3)
 
 /**
@@ -83,6 +86,8 @@ class ServicesTestResource : QuarkusTestResourceLifecycleManager {
         "JANDAIRA_BUSCA_ACEITAR_QUALQUER_CERTIFICADO" to "true",
         // Os testes fazem o papel do Caddy: saem deste endereço e escrevem X-Forwarded-For.
         "JANDAIRA_PROXY" to "127.0.0.1",
+        // Para os testes lerem o log do PostgreSQL, que também não pode trazer dados de ninguém.
+        DATABASE_CONTAINER to postgres.containerId,
     )
 
     private fun storePasswordsInOpenBao() {
