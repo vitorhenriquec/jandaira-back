@@ -117,15 +117,13 @@ class SessionResource(
         "O e-mail ou a senha não confere. Confira os dois e envie de novo.",
     ).toResponse()
 
-    private fun mustWait(remaining: Duration): Response {
-        val problem = Problem(
+    private fun mustWait(remaining: Duration): Response = tooManyRequests(
+        Problem(
             Response.Status.TOO_MANY_REQUESTS.statusCode, "Muitas tentativas",
             "Foram muitas tentativas. Espere os segundos indicados em Retry-After e tente de novo.",
-        )
-        // Para cima: quem volta no segundo indicado já pode entrar.
-        val seconds = remaining.plusSeconds(1).minusNanos(1).toSeconds()
-        return Response.fromResponse(problem.toResponse()).header(HttpHeaders.RETRY_AFTER, seconds).build()
-    }
+        ),
+        remaining,
+    )
 
     @DELETE
     @Operation(operationId = "closeSession", summary = "Fecha a conta neste navegador e apaga o cookie da sessão.")

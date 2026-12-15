@@ -44,9 +44,9 @@ private val PERSISTENCE_ONLY_IN_ADAPTERS = noClasses()
     .that().resideInAnyPackage("jandaira.*.domain..", "jandaira.*.application..")
     .should().dependOnClassesThat().resideInAnyPackage("jakarta.persistence..", "org.hibernate..", "io.quarkus.hibernate..")
 
-// SQL nativo só na trava das tentativas (AD-27): o ORM não conhece pg_advisory_xact_lock.
+// SQL nativo só na trava das contagens (AD-27): o ORM não conhece pg_advisory_xact_lock.
 private val NATIVE_SQL_ONLY_IN_THE_LOCK = noClasses()
-    .that().doNotHaveFullyQualifiedName("jandaira.accounts.adapters.PanacheFailedSignIns")
+    .that().doNotHaveFullyQualifiedName("jandaira.accounts.adapters.AttemptLock")
     .should().callMethodWhere(target(name("createNativeQuery")))
 
 // O NATS só nos adaptadores de quem publica e de quem consome (AD-34); a API nunca o usa direto.
@@ -126,7 +126,7 @@ class ArchitectureTest {
     }
 
     @Test
-    fun `native SQL stays in the sign-in lock`() {
+    fun `native SQL stays in the lock of the counts`() {
         NATIVE_SQL_ONLY_IN_THE_LOCK.check(productionClasses)
     }
 

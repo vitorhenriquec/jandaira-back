@@ -18,9 +18,11 @@ class SignInTest {
     private val sessions = InMemorySessions()
     private val passwordHasher = CountingPasswordHasher()
     private val openSession = OpenSession(sessions, NumberedSessionTokens())
-    private val createAccount = CreateAccount(accounts, passwordHasher, openSession, InMemoryAccountEvents())
     private val failedSignIns = InMemoryFailedSignIns()
     private val clock = ManualClock()
+    private val createAccount = CreateAccount(
+        accounts, passwordHasher, openSession, InMemoryAccountEvents(), InMemoryConfirmationRequests(), clock,
+    )
     private val readSignInWait = ReadSignInWait(failedSignIns, clock)
     private val concludeSignIn = ConcludeSignIn(readSignInWait, failedSignIns, openSession, clock)
     private val signIn = SignIn(accounts, passwordHasher, readSignInWait, concludeSignIn)

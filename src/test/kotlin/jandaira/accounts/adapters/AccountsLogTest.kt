@@ -10,6 +10,7 @@ import jandaira.Mailbox
 import jandaira.QUEUE_CONTAINER
 import jandaira.ServicesTestResource
 import jandaira.accounts.AccountsDatabase
+import jandaira.accounts.ManualClock
 import jandaira.accounts.SESSION_COOKIE
 import jandaira.accounts.VALID_PASSWORD
 import jandaira.accounts.closeSession
@@ -18,6 +19,7 @@ import jandaira.accounts.createAccount
 import jandaira.accounts.newEmail
 import jandaira.accounts.newNetwork
 import jandaira.accounts.readEmailConfirmation
+import jandaira.accounts.requestConfirmationEmail
 import jandaira.accounts.signIn
 import jandaira.eventually
 import jandaira.logWhile
@@ -27,6 +29,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.testcontainers.DockerClientFactory
 import org.testcontainers.utility.LogUtils
+import java.time.Duration
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 import java.util.logging.Logger
@@ -36,6 +39,9 @@ import java.util.logging.Logger
 class AccountsLogTest {
     @Inject
     lateinit var accounts: AccountsDatabase
+
+    @Inject
+    lateinit var clock: ManualClock
 
     @Test
     fun `the log never shows e-mail, name, link, code nor SQL while the confirmation message is sent`() {
@@ -96,6 +102,34 @@ class AccountsLogTest {
         listOf(name, email, code).forEach { assertFalse(log.contains(it), log) }
         val databaseLog = databaseLog()
         listOf(email, code).forEach { assertFalse(databaseLog.contains(it), databaseLog) }
+    }
+
+    @Test
+    fun `the log never shows e-mail, name, session code nor key while a new message is requested or refused`() {
+        val mailbox = Mailbox()
+        val name = "Ana Nome Que Não Vai Para o Log"
+        val email = newEmail()
+        val token = createAccount(name = name, email = email).cookie(SESSION_COOKIE)
+        val key = ConfigProvider.getConfig().getValue("contas.chave-hmac", String::class.java)
+
+        val log = logWhile {
+            requestConfirmationEmail(token).then().statusCode(429)
+            clock.advance(Duration.ofMinutes(1))
+            requestConfirmationEmail(token).then().statusCode(202)
+            requestConfirmationEmail(token).then().statusCode(429)
+            eventually("chegar a mensagem nova") { mailbox.all(email).takeIf { it.size == 2 } }
+            requestConfirmationEmail("inventado-$token").then().statusCode(401)
+            Logger.getLogger("jandaira.test").info("fim do teste")
+        }
+
+        assertTrue(log.contains("fim do teste"), "o teste não estava lendo o log")
+        val lowerCaseLog = log.lowercase()
+        listOf("select ", "insert into", "update ", "delete from").forEach { assertFalse(lowerCaseLog.contains(it), log) }
+        val links = mailbox.all(email).map { it.link }
+        val secrets = listOf(name, email, token, key) + links
+        secrets.forEach { assertFalse(log.contains(it), log) }
+        val databaseLog = databaseLog()
+        listOf(email, token).forEach { assertFalse(databaseLog.contains(it), databaseLog) }
     }
 
     @Test

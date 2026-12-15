@@ -117,3 +117,21 @@ class InMemoryFailedSignIns : FailedSignIns {
 
     override fun forget(email: String) = failures.filter { it.email == email }.forEach { it.email = null }
 }
+
+class InMemoryConfirmationRequests : ConfirmationRequests {
+    /** Momentos dos pedidos de cada e-mail, na ordem em que chegaram. */
+    val byEmail = mutableMapOf<String, MutableList<Instant>>()
+
+    /** Conferir a espera sem esta trava deixaria passar pedidos simultâneos. */
+    var locks = 0
+
+    override fun lockUntilCommit(email: String) {
+        locks++
+    }
+
+    override fun latestOf(email: String, count: Int) = byEmail[email].orEmpty().sortedDescending().take(count)
+
+    override fun add(email: String, at: Instant) {
+        byEmail.getOrPut(email) { mutableListOf() } += at
+    }
+}

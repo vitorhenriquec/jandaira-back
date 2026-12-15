@@ -73,6 +73,13 @@ fun readEmailConfirmation(code: String?, token: String? = null): Response =
 fun confirmEmail(code: String?, token: String? = null): Response =
     send("/api/v1/email-confirmation", mapOf("code" to code), token)
 
+/** Pede outra mensagem de confirmação, como o botão "Enviar a mensagem de novo" faz: sem corpo, com o cookie. */
+fun requestConfirmationEmail(token: String? = null): Response {
+    val request = given().header("X-Jandaira-Request", "1")
+    if (token != null) request.cookie(SESSION_COOKIE, token)
+    return request.post("/api/v1/email-confirmation/requests")
+}
+
 fun readSession(token: String? = null): Response {
     val request = given()
     if (token != null) request.cookie(SESSION_COOKIE, token)
