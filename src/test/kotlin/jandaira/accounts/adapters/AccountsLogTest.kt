@@ -13,9 +13,11 @@ import jandaira.accounts.AccountsDatabase
 import jandaira.accounts.SESSION_COOKIE
 import jandaira.accounts.VALID_PASSWORD
 import jandaira.accounts.closeSession
+import jandaira.accounts.confirmEmail
 import jandaira.accounts.createAccount
 import jandaira.accounts.newEmail
 import jandaira.accounts.newNetwork
+import jandaira.accounts.readEmailConfirmation
 import jandaira.accounts.signIn
 import jandaira.eventually
 import jandaira.logWhile
@@ -68,6 +70,32 @@ class AccountsLogTest {
         listOf(databaseLog(), containerLog(QUEUE_CONTAINER)).forEach { other ->
             secrets.forEach { assertFalse(other.contains(it), other) }
         }
+    }
+
+    @Test
+    fun `the log never shows the code of the link nor the e-mail while the link is opened and confirmed`() {
+        val mailbox = Mailbox()
+        val name = "Ana Nome Que Não Vai Para o Log"
+        val email = newEmail()
+        createAccount(name = name, email = email).then().statusCode(201)
+        val code = mailbox.first(email).code
+        eventually("marcar o envio") { accounts.confirmationOf(email)?.expiresAt }
+
+        val log = logWhile {
+            readEmailConfirmation(code).then().statusCode(200)
+            confirmEmail(code).then().statusCode(204)
+            readEmailConfirmation(code).then().statusCode(410)
+            confirmEmail(code).then().statusCode(410)
+            confirmEmail("inventado-$code").then().statusCode(410)
+            Logger.getLogger("jandaira.test").info("fim do teste")
+        }
+
+        assertTrue(log.contains("fim do teste"), "o teste não estava lendo o log")
+        val lowerCaseLog = log.lowercase()
+        listOf("select ", "insert into", "update ", "delete from").forEach { assertFalse(lowerCaseLog.contains(it), log) }
+        listOf(name, email, code).forEach { assertFalse(log.contains(it), log) }
+        val databaseLog = databaseLog()
+        listOf(email, code).forEach { assertFalse(databaseLog.contains(it), databaseLog) }
     }
 
     @Test

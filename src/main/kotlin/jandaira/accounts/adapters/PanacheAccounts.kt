@@ -8,6 +8,7 @@ import jandaira.accounts.domain.AccountId
 import jandaira.accounts.domain.Email
 import jandaira.accounts.domain.PasswordHash
 import jandaira.accounts.domain.PersonName
+import java.time.Instant
 
 // Com ON CONFLICT, o e-mail repetido não vira erro do banco, que o escreveria no log. O Hibernate o traduz para o PostgreSQL.
 private const val INSERT_ACCOUNT = """
@@ -33,6 +34,12 @@ class PanacheAccounts(private val entities: AccountEntities) : Accounts {
     override fun find(account: AccountId): AccountContact? =
         entities.findById(account.value)?.let { AccountContact(it.name, it.email) }
 
-    private fun toAccount(entity: AccountEntity) =
-        Account(AccountId(checkNotNull(entity.id)), entity.name, PasswordHash(entity.passwordHash))
+    override fun confirmEmail(account: AccountId, confirmedAt: Instant) {
+        entities.update("emailConfirmedAt = ?1 where id = ?2 and emailConfirmedAt is null", confirmedAt, account.value)
+    }
+
+    private fun toAccount(entity: AccountEntity) = Account(
+        AccountId(checkNotNull(entity.id)), entity.name, entity.email, PasswordHash(entity.passwordHash),
+        isEmailConfirmed = entity.emailConfirmedAt != null,
+    )
 }

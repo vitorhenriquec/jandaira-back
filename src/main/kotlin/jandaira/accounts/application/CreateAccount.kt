@@ -34,6 +34,8 @@ class CreateAccount(
         val passwordHash = passwordHasher.hash(password.value)
         val account = accounts.add(name.value, email.value, passwordHash) ?: return AccountCreation.EmailAlreadyUsed
         accountEvents.confirmationRequested(account)
-        return AccountCreation.Created(openSession.execute(Session(account, name.value.value), previousToken))
+        // A conta nasce sem o e-mail confirmado: só o link da mensagem o confirma.
+        val session = Session(account, name.value.value, email.value.value, isEmailConfirmed = false)
+        return AccountCreation.Created(openSession.execute(session, previousToken))
     }
 }

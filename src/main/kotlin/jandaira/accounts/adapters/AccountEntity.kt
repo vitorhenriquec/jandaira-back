@@ -7,6 +7,7 @@ import jakarta.persistence.Entity
 import jakarta.persistence.Id
 import jakarta.persistence.Table
 import org.hibernate.annotations.UuidGenerator
+import java.time.Instant
 import java.util.UUID
 
 /** Linha de `accounts.accounts`. Só os adaptadores a conhecem; o resto do código usa `Account`. */
@@ -21,6 +22,10 @@ class AccountEntity(
     @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
     @Column(name = "id")
     var id: UUID? = null
+
+    /** Nulo enquanto a pessoa não confirma o e-mail pelo link. */
+    @Column(name = "email_confirmed_at")
+    var emailConfirmedAt: Instant? = null
 }
 
 @ApplicationScoped

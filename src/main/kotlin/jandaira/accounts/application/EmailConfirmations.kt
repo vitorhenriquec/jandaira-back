@@ -18,4 +18,13 @@ interface EmailConfirmations {
 
     /** O servidor de e-mail aceitou a mensagem com este link. */
     fun markSent(account: AccountId, tokenHash: ConfirmationTokenHash, sentAt: Instant, expiresAt: Instant)
+
+    /**
+     * A conta do link que ainda vale em [now]: enviado, sem uso e antes do prazo. Nulo para link usado, vencido,
+     * trocado por um mais novo, nunca enviado ou que não existe, sem dizer qual.
+     */
+    fun findValid(tokenHash: ConfirmationTokenHash, now: Instant): AccountId?
+
+    /** Gasta o link, se ele ainda vale em [usedAt]. Devolve falso se outro pedido o gastou antes. */
+    fun markUsed(tokenHash: ConfirmationTokenHash, usedAt: Instant): Boolean
 }

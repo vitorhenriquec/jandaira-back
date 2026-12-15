@@ -6,6 +6,7 @@ import jandaira.accounts.domain.AccountId
 import jandaira.accounts.domain.Email
 import jandaira.accounts.domain.PasswordHash
 import jandaira.accounts.domain.PersonName
+import java.time.Instant
 
 interface Accounts {
     /** Devolve nulo se o e-mail já tem conta, também quando dois cadastros chegam juntos. */
@@ -15,4 +16,7 @@ interface Accounts {
 
     /** Devolve nulo se a conta não existe mais. */
     fun find(account: AccountId): AccountContact?
+
+    /** Marca o e-mail da conta como confirmado. Se ele já estava, guarda a primeira vez. */
+    fun confirmEmail(account: AccountId, confirmedAt: Instant)
 }
