@@ -18,7 +18,8 @@ class InMemoryEmailConfirmations : EmailConfirmations {
     // Como o PostgreSQL: byte a byte, sem sinal.
     override fun alreadySent(account: AccountId, request: UUID): Boolean {
         val confirmation = byAccount[account] ?: return false
-        return confirmation.sentAt != null && unsigned(confirmation.request) >= unsigned(request)
+        val stored = unsigned(confirmation.request)
+        return stored > unsigned(request) || (stored == unsigned(request) && confirmation.sentAt != null)
     }
 
     override fun prepare(account: AccountId, request: UUID, tokenHash: ConfirmationTokenHash) {

@@ -47,7 +47,7 @@ O cookie da sessão é `Secure`. No navegador, use a Jandaira por HTTPS, como ex
 
 O serviço `worker` é a mesma imagem da API, com `JANDAIRA_WORKER=true`. Ele não tem porta. A API grava cada evento na outbox do PostgreSQL, na mesma transação da mudança, e nunca fala com o NATS. O worker publica os eventos no NATS, que os guarda por 14 dias, e os consome. Se o NATS cai, a API continua funcionando, e os eventos esperam na outbox.
 
-Ao criar uma conta pelo formulário, o worker envia a mensagem de confirmação. Na sua máquina, ela chega ao Mailpit de `jandaira-infra`, em `http://127.0.0.1:8025`, que não entrega nada a ninguém. Para isso, suba `jandaira-infra` com `./scripts/iniciar.sh dev`. Se o envio falha, o worker tenta de novo, com espera de 1 s que dobra a cada falha até 5 minutos, sem desistir. A mesma mensagem nunca sai duas vezes: o worker confere no PostgreSQL.
+Ao criar uma conta pelo formulário, o worker envia a mensagem de confirmação. Na sua máquina, ela chega ao Mailpit de `jandaira-infra`, em `http://127.0.0.1:8025`, que não entrega nada a ninguém. Para isso, suba `jandaira-infra` com `./scripts/iniciar.sh dev`. Se o envio falha, o worker tenta de novo, com espera de 1 s que dobra a cada falha até 5 minutos, sem desistir. Uma mensagem repetida da fila não envia outro e-mail: o worker confere no PostgreSQL. Se o worker cair logo depois de enviar, antes de marcar o envio, a mensagem pode sair de novo, com um link novo, que invalida o anterior.
 
 O link da mensagem leva a `JANDAIRA_ENDERECO_PUBLICO`, por padrão `https://jandaira.localhost:8443`, com o código depois do `#`. O banco guarda só o resumo SHA-256 do código e o prazo de 7 dias, contados do envio. O remetente muda em `JANDAIRA_EMAIL_REMETENTE`.
 

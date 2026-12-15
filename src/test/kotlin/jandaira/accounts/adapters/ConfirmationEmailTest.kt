@@ -16,6 +16,7 @@ import jandaira.accounts.newEmail
 import jandaira.eventId
 import jandaira.events.EventsDatabase
 import jandaira.eventually
+import jandaira.logWhile
 import jandaira.events.application.subjectOf
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertArrayEquals
@@ -116,12 +117,15 @@ class ConfirmationEmailTest {
     fun `while the e-mail server refuses, the account exists, and one message goes out when it is back, 7 days from then`() {
         mailbox.refuseRecipients(true)
         val email = newEmail()
-        createAccount(email = email).then().statusCode(201)
-
-        val pending = eventually("tentar enviar") { accounts.confirmationOf(email) }
-        assertNull(pending.sentAt)
-        Thread.sleep(3_000)
+        val log = logWhile {
+            createAccount(email = email).then().statusCode(201)
+            val pending = eventually("tentar enviar") { accounts.confirmationOf(email) }
+            assertNull(pending.sentAt)
+            Thread.sleep(3_500)
+        }
         assertEquals(0, mailbox.count(email))
+        val waits = Regex("""nova tentativa em (\d+) s""").findAll(log).map { it.groupValues[1].toInt() }.toList()
+        assertEquals(listOf(1, 2), waits.take(2), "a espera começa em 1 s e dobra: $waits")
         clock.advance(Duration.ofDays(1))
         mailbox.refuseRecipients(false)
 

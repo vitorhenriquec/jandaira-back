@@ -17,10 +17,12 @@ import jandaira.eventId
 import jandaira.events.EventsDatabase
 import jandaira.events.application.subjectOf
 import jandaira.eventually
+import org.eclipse.microprofile.config.ConfigProvider
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import tools.jackson.databind.ObjectMapper
 import java.time.Duration
@@ -62,6 +64,8 @@ class OutboxRelayTest {
         assertEquals(AckPolicy.Explicit, configuration.ackPolicy)
         assertEquals(DeliverPolicy.All, configuration.deliverPolicy)
         assertEquals(-1L, configuration.maxDeliver)
+        val mailerTimeout = ConfigProvider.getConfig().getValue("quarkus.mailer.timeout", Duration::class.java)
+        assertTrue(checkNotNull(configuration.ackWait) > mailerTimeout, "o NATS reentregaria enquanto o envio ainda espera o SMTP")
     }
 
     @Test

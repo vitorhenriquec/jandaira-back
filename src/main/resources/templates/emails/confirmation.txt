@@ -4,6 +4,6 @@ Para poder criar aulas, confirme seu e-mail. Abra este endereço no navegador:
 
 {link}
 
-O link vale por 7 dias. Se você não criou esta conta, ignore esta mensagem.
+O link vale por {days} dias. Se você não criou esta conta, ignore esta mensagem.
 
 Iniciativa independente, sem vínculo com o governo.

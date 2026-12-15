@@ -8,14 +8,16 @@ import jandaira.accounts.domain.ConfirmationTokenHash
 import java.time.Instant
 import java.util.UUID
 
-// O PostgreSQL compara UUIDs byte a byte; no UUIDv7, isso é a ordem do tempo.
-private const val SENT_FOR_THIS_OR_A_NEWER_REQUEST = "accountId = ?1 and sentAt is not null and eventId >= ?2"
+// O PostgreSQL compara UUIDs byte a byte; no UUIDv7, isso é a ordem do tempo. Um pedido mais novo, enviado ou não,
+// também basta: o mais velho não pode tomar o lugar dele.
+private const val SENT_OR_SUPERSEDED =
+    "accountId = ?1 and (eventId > ?2 or (eventId = ?2 and sentAt is not null))"
 
 /** Cada passo grava na hora, na própria transação: entre eles vem o envio, que pode demorar. */
 @ApplicationScoped
 class PanacheEmailConfirmations(private val entities: EmailConfirmationEntities) : EmailConfirmations {
     override fun alreadySent(account: AccountId, request: UUID) =
-        entities.count(SENT_FOR_THIS_OR_A_NEWER_REQUEST, account.value, request) > 0
+        entities.count(SENT_OR_SUPERSEDED, account.value, request) > 0
 
     // Uma linha por conta: o link novo toma o lugar do anterior, que deixa de existir.
     @Transactional

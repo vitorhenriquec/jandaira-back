@@ -69,9 +69,10 @@ class NatsConfirmationEmailConsumer(
 
     /** Envia e confirma; se falha, devolve a mensagem para outra tentativa, com espera crescente, sem desistir. */
     fun receive(message: Message) {
-        val request = requestOf(message) ?: return discard(message)
+        val request = requestOf(message) ?: return discard(message, "sem Nats-Msg-Id")
+        val account = accountOf(message) ?: return discard(message, "sem itemId válido")
         try {
-            sendConfirmationEmail.execute(request, AccountId(itemIdOf(message)))
+            sendConfirmationEmail.execute(request, account)
             message.ack()
         } catch (error: Exception) {
             val delay = retryDelayAfter(message.metaData().deliveredCount())
@@ -90,12 +91,13 @@ class NatsConfirmationEmailConsumer(
     private fun requestOf(message: Message): UUID? =
         message.headers?.getFirst(MSG_ID_HDR)?.let { runCatching { UUID.fromString(it) }.getOrNull() }
 
-    private fun itemIdOf(message: Message): UUID =
-        UUID.fromString(objectMapper.readTree(message.data).path("itemId").asString())
+    private fun accountOf(message: Message): AccountId? =
+        runCatching { AccountId(UUID.fromString(objectMapper.readTree(message.data).path("itemId").asString())) }
+            .getOrNull()
 
-    /** Sem o id do pedido, nenhuma tentativa daria certo: a mensagem sai da fila, e o log avisa. */
-    private fun discard(message: Message) {
-        log.errorf("Mensagem sem Nats-Msg-Id em %s descartada", message.subject)
+    /** Sem o pedido ou a conta, nenhuma tentativa daria certo: a mensagem sai da fila, e o log avisa, sem o conteúdo. */
+    private fun discard(message: Message, reason: String) {
+        log.errorf("Mensagem %s em %s descartada", reason, message.subject)
         message.term()
     }
 }

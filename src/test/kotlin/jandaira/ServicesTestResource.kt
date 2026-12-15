@@ -25,6 +25,9 @@ const val DATABASE_CONTAINER = "jandaira.teste.banco-container"
 /** Chave de configuração com o id do container do NATS, para os testes o pausarem. */
 const val QUEUE_CONTAINER = "jandaira.teste.fila-container"
 
+/** Chave de configuração com o endereço do monitoramento do NATS, que lista as conexões abertas. */
+const val QUEUE_MONITORING_ADDRESS = "jandaira.teste.fila-monitoramento"
+
 /** Chave de configuração com o endereço da API do Mailpit, onde os testes leem as mensagens enviadas. */
 const val MAILBOX_ADDRESS = "jandaira.teste.caixa-de-email"
 
@@ -117,6 +120,7 @@ class ServicesTestResource : QuarkusTestResourceLifecycleManager {
         // Para os testes lerem o log do PostgreSQL, que também não pode trazer dados de ninguém.
         DATABASE_CONTAINER to postgres.containerId,
         QUEUE_CONTAINER to nats.containerId,
+        QUEUE_MONITORING_ADDRESS to "http://${nats.address(NATS_MONITORING_PORT)}",
         MAILBOX_ADDRESS to "http://${mailpit.address(MAILPIT_PORT)}",
     )
 

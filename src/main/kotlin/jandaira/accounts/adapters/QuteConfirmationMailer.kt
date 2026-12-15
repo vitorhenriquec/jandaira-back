@@ -7,6 +7,7 @@ import io.quarkus.qute.Template
 import jakarta.enterprise.context.ApplicationScoped
 import jandaira.accounts.application.ConfirmationMailer
 import jandaira.accounts.domain.AccountContact
+import jandaira.accounts.domain.CONFIRMATION_LINK_VALIDITY
 import jandaira.accounts.domain.ConfirmationToken
 import org.eclipse.microprofile.config.inject.ConfigProperty
 
@@ -31,5 +32,5 @@ class QuteConfirmationMailer(
     }
 
     private fun render(template: Template, recipient: AccountContact, link: String) =
-        template.data("name", recipient.name).data("link", link).render()
+        template.data("name", recipient.name).data("link", link).data("days", CONFIRMATION_LINK_VALIDITY.toDays()).render()
 }

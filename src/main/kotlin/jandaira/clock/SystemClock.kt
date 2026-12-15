@@ -1,4 +1,4 @@
-package jandaira.accounts.adapters
+package jandaira.clock
 
 import jakarta.enterprise.inject.Produces
 import jakarta.inject.Singleton

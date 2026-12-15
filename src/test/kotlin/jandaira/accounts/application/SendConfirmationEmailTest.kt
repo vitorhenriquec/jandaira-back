@@ -66,6 +66,18 @@ class SendConfirmationEmailTest {
     }
 
     @Test
+    fun `a request older than one prepared but not yet sent sends nothing and does not take its place`() {
+        mailer.beforeSending = { throw IOException("servidor de e-mail fora do ar") }
+        assertThrows(IOException::class.java) { sendConfirmationEmail.execute(requestAt(2), ana) }
+        mailer.beforeSending = {}
+
+        sendConfirmationEmail.execute(requestAt(1), ana)
+
+        assertTrue(mailer.sent.isEmpty())
+        assertEquals(requestAt(2), confirmations.byAccount.getValue(ana).request)
+    }
+
+    @Test
     fun `a newer request sends a new link that replaces the previous one`() {
         sendConfirmationEmail.execute(requestAt(1), ana)
         sendConfirmationEmail.execute(requestAt(2), ana)

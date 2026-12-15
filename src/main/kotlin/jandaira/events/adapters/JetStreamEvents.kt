@@ -44,9 +44,14 @@ class JetStreamEvents(private val connection: Connection, private val objectMapp
     }
 
     // O id do evento vai em Nats-Msg-Id: se a mesma linha sair de novo, o JetStream descarta a cópia.
-    override fun publish(event: Event): Boolean = attempt {
-        val options = PublishOptions.builder().messageId(event.id.toString()).expectedStream(EVENT_STREAM).build()
-        connection.jetStream().publish(subjectOf(event.type), bodyOf(event), options)
+    // Se a publicação falha, a próxima rodada confere o stream de novo: ele pode ter sumido com o disco do NATS.
+    override fun publish(event: Event): Boolean {
+        val published = attempt {
+            val options = PublishOptions.builder().messageId(event.id.toString()).expectedStream(EVENT_STREAM).build()
+            connection.jetStream().publish(subjectOf(event.type), bodyOf(event), options)
+        }
+        if (!published) streamReady = false
+        return published
     }
 
     /** Só o tipo, a conta do item e a conta que fez a mudança (AD-3). */

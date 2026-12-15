@@ -18,6 +18,7 @@ import jandaira.accounts.newEmail
 import jandaira.accounts.newNetwork
 import jandaira.accounts.signIn
 import jandaira.eventually
+import jandaira.logWhile
 import org.eclipse.microprofile.config.ConfigProvider
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -25,11 +26,7 @@ import org.junit.jupiter.api.Test
 import org.testcontainers.DockerClientFactory
 import org.testcontainers.utility.LogUtils
 import java.util.concurrent.Callable
-import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.Executors
-import java.util.logging.Handler
-import java.util.logging.LogManager
-import java.util.logging.LogRecord
 import java.util.logging.Logger
 
 @QuarkusTest
@@ -163,24 +160,5 @@ class AccountsLogTest {
             .post(path)
         response.then().statusCode(400).contentType("application/problem+json")
         assertFalse(response.body.asString().contains("Bola"), response.body.asString())
-    }
-
-    private fun logWhile(action: () -> Unit): String {
-        val lines = ConcurrentLinkedQueue<String>()
-        val handler = object : Handler() {
-            override fun publish(record: LogRecord) {
-                lines += "${record.message} ${record.parameters?.toList()} ${record.thrown?.stackTraceToString()}"
-            }
-            override fun flush() = Unit
-            override fun close() = Unit
-        }
-        val root = LogManager.getLogManager().getLogger("")
-        root.addHandler(handler)
-        try {
-            action()
-        } finally {
-            root.removeHandler(handler)
-        }
-        return lines.joinToString("\n")
     }
 }

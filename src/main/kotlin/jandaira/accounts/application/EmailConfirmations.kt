@@ -7,7 +7,10 @@ import java.util.UUID
 
 /** O link de confirmação de cada conta. Só o último gravado existe. */
 interface EmailConfirmations {
-    /** Se já saiu a mensagem deste pedido, ou de um mais novo. Os ids dos pedidos seguem a ordem do tempo. */
+    /**
+     * Se este pedido já não precisa de mensagem: a dele já saiu, ou um pedido mais novo já foi gravado, enviado ou
+     * não. Os ids dos pedidos seguem a ordem do tempo.
+     */
     fun alreadySent(account: AccountId, request: UUID): Boolean
 
     /** Grava o link novo, ainda sem envio, no lugar do anterior, que deixa de valer. */
