@@ -1,4 +1,5 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.time.Duration
 
 plugins {
     kotlin("jvm") version "2.4.20"
@@ -74,6 +75,8 @@ allOpen {
 }
 
 tasks.test {
+    // Um teste que trava, como o de esquema divergente se a API ligar, falha aqui antes do limite de 20 minutos do CI.
+    timeout = Duration.ofMinutes(10)
     testLogging {
         events("passed", "skipped", "failed")
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
