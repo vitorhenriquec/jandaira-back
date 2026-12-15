@@ -79,6 +79,8 @@ allOpen {
 }
 
 tasks.test {
+    // O JNA do Testcontainers carrega código nativo; desde o Java 24, isso pede permissão, ou um Java futuro o bloqueia.
+    jvmArgs("--enable-native-access=ALL-UNNAMED")
     // Um teste que trava, como o de esquema divergente se a API ligar, falha aqui antes do limite de 20 minutos do CI.
     timeout = Duration.ofMinutes(10)
     testLogging {
