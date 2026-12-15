@@ -14,8 +14,9 @@ class CreateAccount(
     private val accounts: Accounts,
     private val passwordHasher: PasswordHasher,
     private val openSession: OpenSession,
+    private val accountEvents: AccountEvents,
 ) {
-    /** Conta e sessão são gravadas juntas: se uma falha, a outra não vale. */
+    /** Conta, pedido da mensagem de confirmação e sessão são gravados juntos: se um falha, nenhum vale. */
     @Transactional
     fun execute(
         nameText: String,
@@ -32,6 +33,7 @@ class CreateAccount(
         // O resumo demora; calculado antes, não prende uma conexão do banco enquanto isso.
         val passwordHash = passwordHasher.hash(password.value)
         val account = accounts.add(name.value, email.value, passwordHash) ?: return AccountCreation.EmailAlreadyUsed
+        accountEvents.confirmationRequested(account)
         return AccountCreation.Created(openSession.execute(Session(account, name.value.value), previousToken))
     }
 }

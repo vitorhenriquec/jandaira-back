@@ -11,8 +11,9 @@ class CreateAccountTest {
     private val accounts = InMemoryAccounts()
     private val sessions = InMemorySessions()
     private val passwordHasher = CountingPasswordHasher()
+    private val events = InMemoryAccountEvents()
     private val createAccount =
-        CreateAccount(accounts, passwordHasher, OpenSession(sessions, NumberedSessionTokens()))
+        CreateAccount(accounts, passwordHasher, OpenSession(sessions, NumberedSessionTokens()), events)
 
     @Test
     fun `creates the account and opens its session`() {
@@ -22,6 +23,13 @@ class CreateAccountTest {
         assertEquals("Ana", opened.session.accountName)
         assertEquals(account.id, opened.session.accountId)
         assertEquals(mapOf(opened.token.value to account.id), sessions.open)
+    }
+
+    @Test
+    fun `asks for the confirmation message of the new account`() {
+        val opened = created(createAccount.execute("Ana", "ana@exemplo.com", "Bola#73fim", null))
+
+        assertEquals(listOf(opened.session.accountId), events.confirmationsRequested)
     }
 
     @Test
@@ -46,6 +54,7 @@ class CreateAccountTest {
             result.violations,
         )
         assertTrue(accounts.byEmail.isEmpty())
+        assertTrue(events.confirmationsRequested.isEmpty())
         assertEquals(0, passwordHasher.count, "calcular o resumo é caro; dado ruim não deve chegar lá")
     }
 
@@ -57,6 +66,7 @@ class CreateAccountTest {
 
         assertEquals(AccountCreation.EmailAlreadyUsed, result)
         assertEquals(setOf(previous.token.value), sessions.open.keys)
+        assertEquals(listOf(previous.session.accountId), events.confirmationsRequested, "só o da primeira conta")
     }
 
     private fun created(result: AccountCreation) = (result as AccountCreation.Created).openedSession

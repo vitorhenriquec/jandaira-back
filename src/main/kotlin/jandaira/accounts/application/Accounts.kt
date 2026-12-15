@@ -1,6 +1,7 @@
 package jandaira.accounts.application
 
 import jandaira.accounts.domain.Account
+import jandaira.accounts.domain.AccountContact
 import jandaira.accounts.domain.AccountId
 import jandaira.accounts.domain.Email
 import jandaira.accounts.domain.PasswordHash
@@ -11,4 +12,7 @@ interface Accounts {
     fun add(name: PersonName, email: Email, passwordHash: PasswordHash): AccountId?
 
     fun findByEmail(email: Email): Account?
+
+    /** Devolve nulo se a conta não existe mais. */
+    fun find(account: AccountId): AccountContact?
 }

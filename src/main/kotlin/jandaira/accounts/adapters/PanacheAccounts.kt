@@ -3,6 +3,7 @@ package jandaira.accounts.adapters
 import jakarta.enterprise.context.ApplicationScoped
 import jandaira.accounts.application.Accounts
 import jandaira.accounts.domain.Account
+import jandaira.accounts.domain.AccountContact
 import jandaira.accounts.domain.AccountId
 import jandaira.accounts.domain.Email
 import jandaira.accounts.domain.PasswordHash
@@ -28,6 +29,9 @@ class PanacheAccounts(private val entities: AccountEntities) : Accounts {
 
     override fun findByEmail(email: Email): Account? =
         entities.find("email = ?1", email.value).firstResult()?.let(::toAccount)
+
+    override fun find(account: AccountId): AccountContact? =
+        entities.findById(account.value)?.let { AccountContact(it.name, it.email) }
 
     private fun toAccount(entity: AccountEntity) =
         Account(AccountId(checkNotNull(entity.id)), entity.name, PasswordHash(entity.passwordHash))

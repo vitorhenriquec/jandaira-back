@@ -12,12 +12,14 @@ import com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices
 import jandaira.samples.adapters.AdapterUsingDataSource
 import jandaira.samples.adapters.AdapterUsingNativeSql
 import jandaira.samples.application.ApplicationClassUsingJpa
+import jandaira.samples.application.ApplicationClassUsingMailer
+import jandaira.samples.application.ApplicationClassUsingNats
 import jandaira.samples.domain.DomainClassUsingDatabase
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-val MODULES = listOf("lessons", "catalog", "learningobjects", "attachments", "accounts")
+val MODULES = listOf("lessons", "catalog", "learningobjects", "attachments", "accounts", "events")
 
 // Só estes pacotes do Java: "java.." deixaria passar banco (java.sql) e rede (java.net.http).
 private val LANGUAGE = arrayOf(
@@ -46,6 +48,15 @@ private val PERSISTENCE_ONLY_IN_ADAPTERS = noClasses()
 private val NATIVE_SQL_ONLY_IN_THE_LOCK = noClasses()
     .that().doNotHaveFullyQualifiedName("jandaira.accounts.adapters.PanacheFailedSignIns")
     .should().callMethodWhere(target(name("createNativeQuery")))
+
+// O NATS só nos adaptadores de quem publica e de quem consome (AD-34); a API nunca o usa direto.
+private val QUEUE_ONLY_IN_ITS_ADAPTERS = noClasses()
+    .that().resideOutsideOfPackages("jandaira.events.adapters..", "jandaira.accounts.adapters..")
+    .should().dependOnClassesThat().resideInAPackage("io.nats..")
+
+private val MAIL_ONLY_IN_ADAPTERS = noClasses()
+    .that().resideOutsideOfPackage("jandaira.*.adapters..")
+    .should().dependOnClassesThat().resideInAnyPackage("io.quarkus.mailer..", "io.vertx.ext.mail..")
 
 /** Os módulos ainda estão vazios; estas regras valem desde a primeira classe. */
 class ArchitectureTest {
@@ -122,6 +133,26 @@ class ArchitectureTest {
     @Test
     fun `native SQL rule rejects an adapter that writes its own SQL`() {
         assertRejects(NATIVE_SQL_ONLY_IN_THE_LOCK, AdapterUsingNativeSql::class.java, "createNativeQuery")
+    }
+
+    @Test
+    fun `NATS stays in the adapters of events and accounts`() {
+        QUEUE_ONLY_IN_ITS_ADAPTERS.check(productionClasses)
+    }
+
+    @Test
+    fun `NATS rule rejects an application class that publishes`() {
+        assertRejects(QUEUE_ONLY_IN_ITS_ADAPTERS, ApplicationClassUsingNats::class.java, "io.nats.client.Connection")
+    }
+
+    @Test
+    fun `sending e-mail stays in adapters`() {
+        MAIL_ONLY_IN_ADAPTERS.check(productionClasses)
+    }
+
+    @Test
+    fun `mail rule rejects an application class that sends e-mail`() {
+        assertRejects(MAIL_ONLY_IN_ADAPTERS, ApplicationClassUsingMailer::class.java, "io.quarkus.mailer.Mailer")
     }
 
     private fun assertRejects(rule: ArchRule, violatingClass: Class<*>, reason: String) {

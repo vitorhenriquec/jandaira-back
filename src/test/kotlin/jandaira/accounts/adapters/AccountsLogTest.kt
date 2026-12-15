@@ -4,8 +4,12 @@ import io.quarkus.test.common.WithTestResource
 import io.quarkus.test.junit.QuarkusTest
 import io.restassured.RestAssured.given
 import io.restassured.http.ContentType
+import jakarta.inject.Inject
 import jandaira.DATABASE_CONTAINER
+import jandaira.Mailbox
+import jandaira.QUEUE_CONTAINER
 import jandaira.ServicesTestResource
+import jandaira.accounts.AccountsDatabase
 import jandaira.accounts.SESSION_COOKIE
 import jandaira.accounts.VALID_PASSWORD
 import jandaira.accounts.closeSession
@@ -13,6 +17,7 @@ import jandaira.accounts.createAccount
 import jandaira.accounts.newEmail
 import jandaira.accounts.newNetwork
 import jandaira.accounts.signIn
+import jandaira.eventually
 import org.eclipse.microprofile.config.ConfigProvider
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -30,6 +35,44 @@ import java.util.logging.Logger
 @QuarkusTest
 @WithTestResource(ServicesTestResource::class)
 class AccountsLogTest {
+    @Inject
+    lateinit var accounts: AccountsDatabase
+
+    @Test
+    fun `the log never shows e-mail, name, link, code nor SQL while the confirmation message is sent`() {
+        val mailbox = Mailbox()
+        val name = "Ana Nome Que Não Vai Para o Log"
+        val email = newEmail()
+        val refusedEmail = newEmail()
+
+        val log = logWhile {
+            createAccount(name = name, email = email).then().statusCode(201)
+            mailbox.first(email)
+            // Uma recusa do servidor de e-mail, cuja mensagem traz o endereço.
+            mailbox.refuseRecipients(true)
+            try {
+                createAccount(name = name, email = refusedEmail).then().statusCode(201)
+                eventually("tentar enviar") { accounts.confirmationOf(refusedEmail) }
+                Thread.sleep(1_500)
+            } finally {
+                mailbox.refuseRecipients(false)
+            }
+            mailbox.first(refusedEmail)
+            Logger.getLogger("jandaira.test").info("fim do teste")
+        }
+
+        assertTrue(log.contains("fim do teste"), "o teste não estava lendo o log")
+        assertTrue(log.contains("nova tentativa"), "a recusa não chegou ao log")
+        val links = listOf(email, refusedEmail).flatMap { mailbox.all(it) }.map { it.link }
+        val secrets = listOf(name, email, refusedEmail) + links + links.map { it.substringAfter('#') }
+        val lowerCaseLog = log.lowercase()
+        listOf("select ", "insert into", "update ", "delete from").forEach { assertFalse(lowerCaseLog.contains(it), log) }
+        secrets.forEach { assertFalse(log.contains(it), log) }
+        listOf(databaseLog(), containerLog(QUEUE_CONTAINER)).forEach { other ->
+            secrets.forEach { assertFalse(other.contains(it), other) }
+        }
+    }
+
     @Test
     fun `the log never shows name, password, e-mail or session code`() {
         val email = newEmail()
@@ -102,9 +145,11 @@ class AccountsLogTest {
         listOf(email, "accounts_email_key").forEach { assertFalse(databaseLog.contains(it), databaseLog) }
     }
 
-    private fun databaseLog(): String = LogUtils.getOutput(
+    private fun databaseLog(): String = containerLog(DATABASE_CONTAINER)
+
+    private fun containerLog(idKey: String): String = LogUtils.getOutput(
         DockerClientFactory.instance().client(),
-        ConfigProvider.getConfig().getValue(DATABASE_CONTAINER, String::class.java),
+        ConfigProvider.getConfig().getValue(idKey, String::class.java),
     )
 
     private fun atTheSameTime(count: Int, action: () -> Int): List<Int> =

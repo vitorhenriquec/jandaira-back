@@ -9,10 +9,10 @@ Kotlin, Quarkus 4 e Java 25. Você só precisa do Docker.
 Para a API, suba antes os serviços, na pasta `../jandaira-infra`, com `./scripts/iniciar.sh`. Rode-o de novo depois de atualizar `jandaira-infra`: ele cria os segredos que faltarem, e sem eles a API não liga.
 
 ```sh
-docker compose up -d --build --wait   # API em http://localhost:8081
+docker compose up -d --build --wait   # API em http://localhost:8081, e o worker
 docker compose run --rm tests         # testes, sem precisar de jandaira-infra
 docker compose run --rm tests ./gradlew test --no-daemon --tests 'jandaira.accounts.domain.*'  # só uma parte
-docker compose down                   # desliga a API
+docker compose down                   # desliga a API e o worker
 ```
 
 Os testes sobem os próprios serviços em containers, com [Testcontainers](https://testcontainers.com), e os apagam no fim. Não tocam no banco de desenvolvimento. Para isso, o container dos testes controla o Docker da máquina.
@@ -43,9 +43,17 @@ O endereço de quem pede vem de `X-Forwarded-For`, que a API só aceita do Caddy
 
 O cookie da sessão é `Secure`. No navegador, use a Jandaira por HTTPS, como explica o README de `jandaira-web`.
 
+### Worker e e-mails
+
+O serviço `worker` é a mesma imagem da API, com `JANDAIRA_WORKER=true`. Ele não tem porta. A API grava cada evento na outbox do PostgreSQL, na mesma transação da mudança, e nunca fala com o NATS. O worker publica os eventos no NATS, que os guarda por 14 dias, e os consome. Se o NATS cai, a API continua funcionando, e os eventos esperam na outbox.
+
+Ao criar uma conta pelo formulário, o worker envia a mensagem de confirmação. Na sua máquina, ela chega ao Mailpit de `jandaira-infra`, em `http://127.0.0.1:8025`, que não entrega nada a ninguém. Para isso, suba `jandaira-infra` com `./scripts/iniciar.sh dev`. Se o envio falha, o worker tenta de novo, com espera de 1 s que dobra a cada falha até 5 minutos, sem desistir. A mesma mensagem nunca sai duas vezes: o worker confere no PostgreSQL.
+
+O link da mensagem leva a `JANDAIRA_ENDERECO_PUBLICO`, por padrão `https://jandaira.localhost:8443`, com o código depois do `#`. O banco guarda só o resumo SHA-256 do código e o prazo de 7 dias, contados do envio. O remetente muda em `JANDAIRA_EMAIL_REMETENTE`.
+
 ## Organização
 
-Cada módulo fica em `src/main/kotlin/jandaira/<módulo>` e tem o próprio esquema no PostgreSQL. O pacote `http` traz o que é comum a todos: o formato dos erros e a proteção CSRF.
+Cada módulo fica em `src/main/kotlin/jandaira/<módulo>` e tem o próprio esquema no PostgreSQL. O pacote `http` traz o que é comum a todos: o formato dos erros e a proteção CSRF. O pacote `worker` diz se a aplicação roda como worker.
 
 | Módulo | É dono de |
 |---|---|
@@ -54,6 +62,7 @@ Cada módulo fica em `src/main/kotlin/jandaira/<módulo>` e tem o próprio esque
 | `learningobjects` | Objetos de aprendizagem digitais e analógicos |
 | `attachments` | Anexos |
 | `accounts` | Professor, sessão e dados pessoais |
+| `events` | Outbox e publicação dos eventos no NATS |
 
 ## Como escrevemos código
 
@@ -67,7 +76,7 @@ adapters  ->  application  ->  domain
 |---|---|---|
 | `domain` | Entidades, objetos de valor e regras, com os nomes que os professores usam (DDD) | Só Kotlin e Java |
 | `application` | Casos de uso e portas, que são interfaces. É a única parte que outro módulo pode usar | O domínio e anotações de injeção e transação |
-| `adapters` | API web, banco, OpenSearch e RustFS. Implementam as portas (Adapter) | Tudo acima e as bibliotecas |
+| `adapters` | API web, banco, OpenSearch, RustFS, NATS e e-mail. Implementam as portas (Adapter) | Tudo acima e as bibliotecas |
 
 `ArchitectureTest` reprova quem desrespeita essas camadas. O resto se confere na revisão:
 
@@ -84,7 +93,7 @@ Quando os princípios brigarem, vence o código mais simples que respeita as cam
 
 ## Segredos
 
-A API lê as senhas do OpenBao. `jandaira-infra` cria o acesso dela, só de leitura. Não há senha neste repositório.
+A API e o worker leem as senhas do OpenBao, como a da fila, `fila.senha`. `jandaira-infra` cria o acesso deles, só de leitura. Não há senha neste repositório.
 
 ## Licença
 
