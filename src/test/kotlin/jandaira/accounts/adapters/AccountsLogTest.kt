@@ -4,6 +4,7 @@ import io.quarkus.test.common.WithTestResource
 import io.quarkus.test.junit.QuarkusTest
 import io.restassured.RestAssured.given
 import io.restassured.http.ContentType
+import jandaira.DATABASE_CONTAINER
 import jandaira.ServicesTestResource
 import jandaira.accounts.SESSION_COOKIE
 import jandaira.accounts.VALID_PASSWORD
@@ -16,7 +17,11 @@ import org.eclipse.microprofile.config.ConfigProvider
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.testcontainers.DockerClientFactory
+import org.testcontainers.utility.LogUtils
+import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.Executors
 import java.util.logging.Handler
 import java.util.logging.LogManager
 import java.util.logging.LogRecord
@@ -73,6 +78,39 @@ class AccountsLogTest {
         assertTrue(log.contains("fim do teste"), "o teste não estava lendo o log")
         listOf(email, address, "2001:db8", key).forEach { assertFalse(log.contains(it), log) }
     }
+
+    @Test
+    fun `the log never shows SQL nor data when requests compete for the database`() {
+        val email = newEmail()
+        val address = newNetwork()
+
+        val log = logWhile {
+            val signUps = atTheSameTime(8) { createAccount(email = email).statusCode }
+            val failures = atTheSameTime(8) { signIn(email, "errada", address = address).statusCode }
+            assertTrue(signUps.contains(409) && failures.contains(429), "os pedidos não chegaram a competir")
+            Logger.getLogger("jandaira.test").info("fim do teste")
+        }
+
+        assertTrue(log.contains("fim do teste"), "o teste não estava lendo o log")
+        // Ligado, o Hibernate escreveria o SQL direto na saída padrão, que este teste não consegue ler.
+        assertFalse(ConfigProvider.getConfig().getValue("quarkus.hibernate-orm.log.sql", Boolean::class.java))
+        val lowerCaseLog = log.lowercase()
+        listOf("select ", "insert into", "update ", "delete from").forEach { assertFalse(lowerCaseLog.contains(it), log) }
+        listOf(email, address).forEach { assertFalse(log.contains(it), log) }
+        // Um e-mail recusado pela regra única sairia aqui, em "Key (email)=(...)".
+        val databaseLog = databaseLog()
+        listOf(email, "accounts_email_key").forEach { assertFalse(databaseLog.contains(it), databaseLog) }
+    }
+
+    private fun databaseLog(): String = LogUtils.getOutput(
+        DockerClientFactory.instance().client(),
+        ConfigProvider.getConfig().getValue(DATABASE_CONTAINER, String::class.java),
+    )
+
+    private fun atTheSameTime(count: Int, action: () -> Int): List<Int> =
+        Executors.newFixedThreadPool(count).use { pool ->
+            pool.invokeAll(List(count) { Callable(action) }).map { it.get() }
+        }
 
     /** JSON quebrado: o erro do leitor costuma trazer um pedaço do que foi enviado. */
     private fun sendRaw(body: String, path: String = "/api/v1/accounts") {

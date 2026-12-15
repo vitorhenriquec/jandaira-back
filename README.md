@@ -74,6 +74,7 @@ adapters  ->  application  ->  domain
 - **OOP e DDD:** a regra fica no objeto que tem os dados. A `Lesson` se publica; ninguém muda o estado dela por fora.
 - **SOLID:** um motivo para mudar por classe, interfaces pequenas e caso de uso que depende da porta, não da tecnologia.
 - **Strategy:** só quando houver duas formas reais de fazer a mesma coisa. Exemplo previsto: buscar no OpenSearch ou, se ele cair, no PostgreSQL.
+- **Banco:** pelo Hibernate ORM com Panache, com as entidades só em `adapters`. O Flyway é o único dono das tabelas, e o Hibernate só confere se elas batem com as entidades. SQL nativo só onde o ORM não alcança, como a trava das tentativas de entrada.
 - **KISS e YAGNI:** nada de classe, camada ou opção para um futuro imaginado.
 - **DRY:** não repetir uma regra de negócio. Código parecido em módulos diferentes pode continuar separado, se muda por motivos diferentes.
 

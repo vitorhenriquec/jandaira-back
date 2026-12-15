@@ -1,8 +1,11 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.time.Duration
 
 plugins {
     kotlin("jvm") version "2.4.20"
     kotlin("plugin.allopen") version "2.4.20"
+    // Construtor sem parâmetros nas entidades, que o Hibernate exige.
+    kotlin("plugin.jpa") version "2.4.20"
     id("io.quarkus")
 }
 
@@ -30,6 +33,7 @@ dependencies {
 
     // PostgreSQL
     implementation("io.quarkus:quarkus-jdbc-postgresql")
+    implementation("io.quarkus:quarkus-hibernate-orm-panache-kotlin")
     implementation("io.quarkus:quarkus-flyway")
     implementation("org.flywaydb:flyway-database-postgresql")
     // Argon2id, para o resumo da senha. A versão vem do BOM do Quarkus.
@@ -67,9 +71,12 @@ allOpen {
     annotation("jakarta.ws.rs.ext.Provider")
     annotation("jakarta.enterprise.context.ApplicationScoped")
     annotation("io.quarkus.test.junit.QuarkusTest")
+    annotation("jakarta.persistence.Entity")
 }
 
 tasks.test {
+    // Um teste que trava, como o de esquema divergente se a API ligar, falha aqui antes do limite de 20 minutos do CI.
+    timeout = Duration.ofMinutes(10)
     testLogging {
         events("passed", "skipped", "failed")
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
