@@ -42,21 +42,21 @@ class GrantAdministratorCommandTest {
     }
 
     @Test
-    fun `refuses an account without the e-mail confirmed, with exit 1`() {
+    fun `refuses an account without the e-mail confirmed, with exit 3`() {
         val email = newEmail()
         createAccount(email = email).then().statusCode(201)
 
         assertEquals(
-            Ran(1, "Recusado: a conta ainda não confirmou o e-mail. Nenhum papel mudou."),
+            Ran(3, "Recusado: a conta ainda não confirmou o e-mail. Nenhum papel mudou."),
             run("grant-administrator", email),
         )
     }
 
     @Test
-    fun `refuses an e-mail without an account, or out of the format, with exit 1`() {
+    fun `refuses an e-mail without an account, or out of the format, with exit 3`() {
         listOf(newEmail(), "ana@exemplo").forEach {
             assertEquals(
-                Ran(1, "Recusado: nenhuma conta tem este e-mail. Confira o endereço. Nenhum papel mudou."),
+                Ran(3, "Recusado: nenhuma conta tem este e-mail. Confira o endereço. Nenhum papel mudou."),
                 run("grant-administrator", it),
             )
         }

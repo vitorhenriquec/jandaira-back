@@ -39,14 +39,14 @@ class JandairaMainTest {
     }
 
     @Test
-    @Launch(value = ["grant-administrator", UNCONFIRMED], exitCode = 1)
-    fun `refuses an account without the e-mail confirmed and ends with exit 1`(result: LaunchResult) {
+    @Launch(value = ["grant-administrator", UNCONFIRMED], exitCode = 3)
+    fun `refuses an account without the e-mail confirmed and ends with exit 3`(result: LaunchResult) {
         assertSays(result, "Recusado: a conta ainda não confirmou o e-mail.", UNCONFIRMED)
     }
 
     @Test
-    @Launch(value = ["grant-administrator", MISSING], exitCode = 1)
-    fun `refuses an e-mail without an account and ends with exit 1`(result: LaunchResult) {
+    @Launch(value = ["grant-administrator", MISSING], exitCode = 3)
+    fun `refuses an e-mail without an account and ends with exit 3`(result: LaunchResult) {
         assertSays(result, "Recusado: nenhuma conta tem este e-mail.", MISSING)
     }
 

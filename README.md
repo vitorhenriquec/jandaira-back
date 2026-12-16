@@ -62,8 +62,9 @@ docker compose run --rm api java -jar quarkus-run.jar grant-administrator <e-mai
 | Saída | Quando |
 |---|---|
 | 0 | A conta ganhou o papel, ou já o tinha. Nos dois casos, a mensagem diz qual |
-| 1 | Nenhuma conta tem o e-mail, ou ela ainda não o confirmou. Nada muda |
+| 1 | Falha inesperada, como banco ou OpenBao fora do ar. Nada muda |
 | 2 | Falta o e-mail. A mensagem mostra o uso |
+| 3 | Recusado: nenhuma conta tem o e-mail, ou ela ainda não o confirmou. Nada muda |
 
 O comando nunca pede senha, e nem a mensagem nem os logs mostram o e-mail. A troca vale no pedido seguinte da pessoa, sem ela entrar de novo: a API lê o papel no banco a cada pedido. O histórico `accounts.role_history` guarda o papel antes e depois, a hora e o nome do comando, como "Sistema". O usuário do banco da API não altera nem apaga essas linhas.
 

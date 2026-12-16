@@ -11,7 +11,7 @@ import jandaira.accounts.application.GrantFirstAdministrator
 import java.io.PrintStream
 
 private const val SUCCESS = 0
-private const val REFUSED = 1
+private const val REFUSED = 3
 private const val WRONG_USAGE = 2
 
 private const val USAGE = "Uso: $GRANT_ADMINISTRATOR_COMMAND <e-mail>\n" +
