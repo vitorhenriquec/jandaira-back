@@ -24,6 +24,8 @@ import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 
 private const val INSUFFICIENT_PRIVILEGE = "42501"
+private const val RESTRICT_VIOLATION = "23001"
+private const val FOREIGN_KEY_VIOLATION = "23503"
 
 /** O caso de uso do comando, com o banco de verdade: o papel, o histórico e o que o usuário da API não pode. */
 @QuarkusTest
@@ -97,20 +99,49 @@ class GrantFirstAdministratorDatabaseTest {
     }
 
     @Test
-    fun `the user of the API cannot change nor erase the history`() {
+    fun `the user of the API cannot change the history, which a trigger refuses`() {
         val email = newEmail()
         createConfirmedAccount(accounts, email)
         grantFirstAdministrator.execute(email)
 
-        listOf(
-            "UPDATE accounts.role_history SET role_after = 'REVIEWER'",
-            "DELETE FROM accounts.role_history",
-            "TRUNCATE accounts.role_history",
-        ).forEach { sql ->
+        val refusal = assertThrows(SQLException::class.java) {
+            accounts.executeAsTheApi("UPDATE accounts.role_history SET role_after = 'REVIEWER'")
+        }
+
+        assertEquals(RESTRICT_VIOLATION, refusal.sqlState)
+        assertTrue(refusal.message.orEmpty().contains("O histórico de papéis só cresce"), refusal.message)
+        assertEquals("ADMINISTRATOR", accounts.roleHistoryOf(email).single().roleAfter)
+    }
+
+    @Test
+    fun `the user of the API cannot erase the history`() {
+        val email = newEmail()
+        createConfirmedAccount(accounts, email)
+        grantFirstAdministrator.execute(email)
+
+        listOf("DELETE FROM accounts.role_history", "TRUNCATE accounts.role_history").forEach { sql ->
             val refusal = assertThrows(SQLException::class.java) { accounts.executeAsTheApi(sql) }
             assertEquals(INSUFFICIENT_PRIVILEGE, refusal.sqlState, sql)
         }
-        assertEquals("ADMINISTRATOR", accounts.roleHistoryOf(email).single().roleAfter)
+        assertEquals(1, accounts.roleHistoryOf(email).size)
+    }
+
+    @Test
+    fun `the user of the API deletes an account without role history, and the history keeps the one with it`() {
+        val withoutHistory = newEmail()
+        val withHistory = newEmail()
+        createConfirmedAccount(accounts, withoutHistory)
+        createConfirmedAccount(accounts, withHistory)
+        grantFirstAdministrator.execute(withHistory)
+
+        accounts.executeAsTheApi("DELETE FROM accounts.accounts WHERE id = '${accounts.accountIdOf(withoutHistory)}'")
+        val refusal = assertThrows(SQLException::class.java) {
+            accounts.executeAsTheApi("DELETE FROM accounts.accounts WHERE id = '${accounts.accountIdOf(withHistory)}'")
+        }
+
+        assertEquals(0, accounts.countAccountsWith(withoutHistory))
+        assertEquals(FOREIGN_KEY_VIOLATION, refusal.sqlState)
+        assertEquals(1, accounts.roleHistoryOf(withHistory).size)
     }
 
     @Test
