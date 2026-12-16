@@ -14,6 +14,9 @@ class ConfirmationRow(
     val usedAt: Instant?,
 )
 
+/** Os carimbos de tempo de uma conta, como estão no banco. */
+class AccountTimestamps(val createdAt: Instant, val updatedAt: Instant)
+
 /** Alcança direto nas tabelas o que a API não conta, para os testes. */
 @ApplicationScoped
 class AccountsDatabase(private val dataSource: DataSource) {
@@ -96,6 +99,29 @@ class AccountsDatabase(private val dataSource: DataSource) {
         "SELECT column_name FROM information_schema.columns WHERE table_schema = 'accounts' AND table_name = ?",
         table,
     ) { it.getString(1) }.toSet()
+
+    /** O tipo da coluna de `accounts.accounts` e se ela aceita nulo, como `timestamp with time zone NO`. */
+    fun accountColumnType(column: String) = query(
+        """
+        SELECT data_type || ' ' || is_nullable FROM information_schema.columns
+        WHERE table_schema = 'accounts' AND table_name = 'accounts' AND column_name = ?
+        """,
+        column,
+    ) { it.getString(1) }.single()
+
+    fun timestampsOf(email: String) = query(
+        "SELECT created_at, updated_at FROM accounts.accounts WHERE email = ?",
+        email,
+    ) { AccountTimestamps(it.getTimestamp(1).toInstant(), it.getTimestamp(2).toInstant()) }.single()
+
+    /** Muda o nome por SQL nativo, sem passar pelo Hibernate. */
+    fun renameNatively(email: String, name: String) = dataSource.connection.use { connection ->
+        connection.prepareStatement("UPDATE accounts.accounts SET name = ? WHERE email = ?").use {
+            it.setString(1, name)
+            it.setString(2, email)
+            check(it.executeUpdate() == 1) { "nenhuma conta com este e-mail" }
+        }
+    }
 
     private fun <T> query(sql: String, vararg parameters: String, read: (ResultSet) -> T): List<T> =
         dataSource.connection.use { connection ->
