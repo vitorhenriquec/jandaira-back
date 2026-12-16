@@ -51,6 +51,24 @@ Ao criar uma conta pelo formulário, o worker envia a mensagem de confirmação.
 
 O link da mensagem leva a `JANDAIRA_ENDERECO_PUBLICO`, por padrão `https://jandaira.localhost:8443`, com o código depois do `#`. O banco guarda só o resumo SHA-256 do código e o prazo de 7 dias, contados do envio. O remetente muda em `JANDAIRA_EMAIL_REMETENTE`.
 
+### Primeiro administrador
+
+O papel de Administrador nasce de um comando no servidor, que roda na mesma imagem e com os mesmos segredos da API. A conta precisa existir e ter o e-mail confirmado:
+
+```sh
+docker compose run --rm api java -jar quarkus-run.jar grant-administrator <e-mail>
+```
+
+| Saída | Quando |
+|---|---|
+| 0 | A conta ganhou o papel, ou já o tinha. Nos dois casos, a mensagem diz qual |
+| 1 | Nenhuma conta tem o e-mail, ou ela ainda não o confirmou. Nada muda |
+| 2 | Falta o e-mail. A mensagem mostra o uso |
+
+O comando nunca pede senha, e nem a mensagem nem os logs mostram o e-mail. A troca vale no pedido seguinte da pessoa, sem ela entrar de novo: a API lê o papel no banco a cada pedido. O histórico `accounts.role_history` guarda o papel antes e depois, a hora e o nome do comando, como "Sistema". O usuário do banco da API não altera nem apaga essas linhas.
+
+`docker compose run` não publica portas nem ganha o nome `jandaira-back` na rede, então o Caddy nunca chega a ele.
+
 ## Organização
 
 Cada módulo fica em `src/main/kotlin/jandaira/<módulo>` e tem o próprio esquema no PostgreSQL. O pacote `http` traz o que é comum a todos: o formato dos erros e a proteção CSRF. O pacote `worker` diz se a aplicação roda como worker. O esquema `common` guarda só o que todos os módulos compartilham, como a função `common.set_updated_at()`, que grava o carimbo `updated_at`.

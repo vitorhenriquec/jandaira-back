@@ -26,6 +26,10 @@ class AccountEntity(
     /** Nulo enquanto a pessoa não confirma o e-mail pelo link. */
     @Column(name = "email_confirmed_at")
     var emailConfirmedAt: Instant? = null
+
+    /** O nome de um `Role`, ou nulo para a conta sem papel. */
+    @Column(name = "role")
+    var role: String? = null
 }
 
 @ApplicationScoped

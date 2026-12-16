@@ -8,6 +8,7 @@ import jandaira.accounts.domain.AccountId
 import jandaira.accounts.domain.Email
 import jandaira.accounts.domain.PasswordHash
 import jandaira.accounts.domain.PersonName
+import jandaira.accounts.domain.Role
 import java.time.Instant
 
 // Com ON CONFLICT, o e-mail repetido não vira erro do banco, que o escreveria no log. O Hibernate o traduz para o PostgreSQL.
@@ -38,8 +39,19 @@ class PanacheAccounts(private val entities: AccountEntities) : Accounts {
         entities.update("emailConfirmedAt = ?1 where id = ?2 and emailConfirmedAt is null", confirmedAt, account.value)
     }
 
+    override fun changeRole(account: AccountId, from: Role?, to: Role): Boolean {
+        // Na disputa, o PostgreSQL confere a condição de novo depois da troca do outro pedido, que já não vale.
+        val changed = if (from == null) {
+            entities.update("role = ?1 where id = ?2 and role is null", to.name, account.value)
+        } else {
+            entities.update("role = ?1 where id = ?2 and role = ?3", to.name, account.value, from.name)
+        }
+        return changed == 1
+    }
+
     private fun toAccount(entity: AccountEntity) = Account(
         AccountId(checkNotNull(entity.id)), entity.name, entity.email, PasswordHash(entity.passwordHash),
         isEmailConfirmed = entity.emailConfirmedAt != null,
+        role = entity.role?.let(Role::valueOf),
     )
 }
