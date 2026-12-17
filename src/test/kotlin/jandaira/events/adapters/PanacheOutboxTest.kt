@@ -10,17 +10,18 @@ import jandaira.accounts.application.CreateAccount
 import jandaira.accounts.createAccount
 import jandaira.accounts.newEmail
 import jandaira.events.EventsDatabase
-import jandaira.events.application.Event
+import jandaira.events.application.ClaimedEvent
 import jandaira.events.application.PendingEvents
 import jandaira.events.application.Outbox
+import jandaira.eventually
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.time.Duration
 import java.time.Instant
 import java.util.UUID
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 private const val TEST_TYPE = "test.skip-locked"
@@ -72,43 +73,62 @@ class PanacheOutboxTest {
     }
 
     @Test
-    fun `events locked by one worker are skipped by another, which does not wait`() {
-        val locked = CountDownLatch(1)
-        val release = CountDownLatch(1)
-        Executors.newFixedThreadPool(2).use { pool ->
-            val firstWorker = pool.submit<List<UUID>> {
-                QuarkusTransaction.requiringNew().call {
-                    // O worker de verdade também lê a outbox: o teste tenta até travar eventos próprios.
-                    val ids = lockFreshEvents()
-                    locked.countDown()
-                    release.await(30, TimeUnit.SECONDS)
-                    ids.forEach { pendingEvents.markPublished(it, Instant.now()) }
-                    ids
-                }
-            }
-            assertTrue(locked.await(30, TimeUnit.SECONDS), "o primeiro worker não travou os eventos")
-            val started = System.nanoTime()
-            val secondWorker = pool.submit<List<UUID>> {
-                QuarkusTransaction.requiringNew().call { pendingEvents.lockOldest(1_000).map(Event::id) }
-            }
+    fun `a claimed event is not claimed again while the lease lasts, and comes back when it ends`() {
+        val (event) = claimFreshEvents(1, Duration.ofMinutes(2))
+        assertEquals(1, event.attempt)
 
-            val seenBySecond = secondWorker.get(10, TimeUnit.SECONDS)
+        assertTrue(pendingEvents.claimDue(1_000, Duration.ofMinutes(2)).none { it.event.id == event.event.id })
+
+        pendingEvents.retryLater(event.event.id, Duration.ZERO)
+        val again = eventually("o evento voltar") {
+            pendingEvents.claimDue(1_000, Duration.ofMinutes(2)).singleOrNull { it.event.id == event.event.id }
+        }
+        assertEquals(2, again.attempt)
+    }
+
+    @Test
+    fun `a later attempt waits in the database clock, and a handled event is never claimed again`() {
+        val (event) = claimFreshEvents(1, Duration.ofMinutes(2))
+        val before = events.now()
+
+        pendingEvents.retryLater(event.event.id, Duration.ofSeconds(30))
+        val row = events.row(event.event.id)
+        assertTrue(row.nextAttemptAt >= before.plusSeconds(30), "próxima tentativa em ${row.nextAttemptAt}, antes de $before + 30 s")
+
+        pendingEvents.retryLater(event.event.id, Duration.ZERO)
+        pendingEvents.markHandled(event.event.id, Instant.parse("2026-12-17T12:00:00Z"))
+        assertEquals(Instant.parse("2026-12-17T12:00:00Z"), events.row(event.event.id).handledAt)
+        Thread.sleep(1_000)
+        assertTrue(pendingEvents.claimDue(1_000, Duration.ofMinutes(2)).none { it.event.id == event.event.id })
+    }
+
+    @Test
+    fun `events locked by one worker are skipped by another, which does not wait`() {
+        val mine = List(2) { UUID.randomUUID() }
+        QuarkusTransaction.requiringNew().run { mine.forEach { outbox.record(TEST_TYPE, it, it) } }
+        events.lockingEventsOf(mine) { locked ->
+            val started = System.nanoTime()
+            val seenBySecond = pendingEvents.claimDue(1_000, Duration.ofMinutes(2)).map { it.event.id }
             val waited = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)
-            release.countDown()
-            val lockedByFirst = firstWorker.get(10, TimeUnit.SECONDS)
 
             assertTrue(waited < 5_000, "o segundo worker esperou $waited ms pela trava")
-            assertTrue(seenBySecond.none { it in lockedByFirst }, "o segundo worker pegou eventos travados")
+            assertTrue(seenBySecond.none { it in locked }, "o segundo worker pegou eventos travados")
         }
     }
 
-    private fun lockFreshEvents(): List<UUID> {
+    @AfterEach
+    fun forgetTestEvents() {
+        events.deleteEventsOfType(TEST_TYPE)
+    }
+
+    // O worker de verdade também lê a outbox e pode tomar os eventos antes do teste: tenta com eventos novos.
+    private fun claimFreshEvents(count: Int, lease: Duration): List<ClaimedEvent> {
         repeat(5) {
-            val mine = List(2) { UUID.randomUUID() }
+            val mine = List(count) { UUID.randomUUID() }
             QuarkusTransaction.requiringNew().run { mine.forEach { outbox.record(TEST_TYPE, it, it) } }
-            val locked = pendingEvents.lockOldest(1_000).filter { it.itemId in mine }.map(Event::id)
-            if (locked.size == mine.size) return locked
+            val claimed = pendingEvents.claimDue(1_000, lease).filter { it.event.itemId in mine }
+            if (claimed.size == count) return claimed
         }
-        error("o worker publicou os eventos antes de o teste travá-los, cinco vezes seguidas")
+        error("o worker tomou os eventos antes do teste, cinco vezes seguidas")
     }
 }

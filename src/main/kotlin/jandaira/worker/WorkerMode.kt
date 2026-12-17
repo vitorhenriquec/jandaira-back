@@ -6,8 +6,8 @@ import jakarta.inject.Singleton
 import org.eclipse.microprofile.config.inject.ConfigProperty
 
 /**
- * A mesma imagem roda como API ou como worker (AD-34). Só o worker publica a outbox, consome o NATS e envia
- * e-mails; a API nunca abre conexão com o NATS.
+ * Se a aplicação também é worker (AD-34): trata os eventos da outbox e envia e-mails. No piloto, a API e o worker
+ * são um processo só; com `JANDAIRA_WORKER=false`, a aplicação é só API, para os dois rodarem separados.
  */
 @Singleton
 class WorkerMode(@ConfigProperty(name = "jandaira.worker.enabled") val enabled: Boolean) {

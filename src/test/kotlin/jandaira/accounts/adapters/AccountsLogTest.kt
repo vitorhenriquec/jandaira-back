@@ -7,7 +7,6 @@ import io.restassured.http.ContentType
 import jakarta.inject.Inject
 import jandaira.DATABASE_CONTAINER
 import jandaira.Mailbox
-import jandaira.QUEUE_CONTAINER
 import jandaira.ServicesTestResource
 import jandaira.accounts.AccountsDatabase
 import jandaira.accounts.ManualClock
@@ -73,9 +72,8 @@ class AccountsLogTest {
         val lowerCaseLog = log.lowercase()
         listOf("select ", "insert into", "update ", "delete from").forEach { assertFalse(lowerCaseLog.contains(it), log) }
         secrets.forEach { assertFalse(log.contains(it), log) }
-        listOf(databaseLog(), containerLog(QUEUE_CONTAINER)).forEach { other ->
-            secrets.forEach { assertFalse(other.contains(it), other) }
-        }
+        val databaseLog = databaseLog()
+        secrets.forEach { assertFalse(databaseLog.contains(it), databaseLog) }
     }
 
     @Test
