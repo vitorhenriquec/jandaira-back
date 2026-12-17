@@ -12,4 +12,7 @@ interface Sessions {
 
     /** Apaga a sessão. Se ela não existe, não faz nada. */
     fun close(tokenHash: SessionTokenHash)
+
+    /** Apaga todas as sessões da conta, em todos os aparelhos. */
+    fun closeAllOf(account: AccountId)
 }

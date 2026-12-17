@@ -3,6 +3,7 @@ package jandaira.accounts
 import jakarta.enterprise.context.ApplicationScoped
 import java.sql.ResultSet
 import java.time.Instant
+import java.util.UUID
 import javax.sql.DataSource
 
 /** O link de confirmação de uma conta, como está no banco. */
@@ -21,6 +22,17 @@ class RoleHistoryRow(
     val changedAt: Instant,
     val changedBy: String?,
     val changedBySystem: String?,
+)
+
+/** Um pedido de código de troca de senha, como está no banco. */
+class PasswordResetRow(
+    val id: UUID,
+    val accountId: String?,
+    val codeHmac: ByteArray?,
+    val sentAt: Instant?,
+    val discardedAt: Instant?,
+    val replacedAt: Instant?,
+    val usedAt: Instant?,
 )
 
 /** Os carimbos de tempo de uma conta, como estão no banco. */
@@ -103,6 +115,35 @@ class AccountsDatabase(private val dataSource: DataSource) {
         """,
         email,
     ) { it.getString(1) }.single()
+
+    /** Todos os pedidos de código de troca de senha, como texto. */
+    fun passwordResetRequests() = query("SELECT r::text FROM accounts.password_reset_requests r") { it.getString(1) }
+
+    /** Os pedidos de código do e-mail, pelo HMAC dele, do mais velho para o mais novo. */
+    fun passwordResetRequestsOf(emailHmac: ByteArray): List<PasswordResetRow> =
+        dataSource.connection.use { connection ->
+            connection.prepareStatement(
+                """
+                SELECT id, account_id, code_hmac, sent_at, discarded_at, replaced_at, used_at
+                FROM accounts.password_reset_requests WHERE email_hmac = ? ORDER BY id
+                """,
+            ).use { statement ->
+                statement.setBytes(1, emailHmac)
+                statement.executeQuery().use { rows ->
+                    buildList {
+                        while (rows.next()) {
+                            add(
+                                PasswordResetRow(
+                                    rows.getObject(1, UUID::class.java), rows.getString(2), rows.getBytes(3),
+                                    rows.getTimestamp(4)?.toInstant(), rows.getTimestamp(5)?.toInstant(),
+                                    rows.getTimestamp(6)?.toInstant(), rows.getTimestamp(7)?.toInstant(),
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+        }
 
     fun columnsOf(table: String) = query(
         "SELECT column_name FROM information_schema.columns WHERE table_schema = 'accounts' AND table_name = ?",

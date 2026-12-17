@@ -39,6 +39,10 @@ class PanacheAccounts(private val entities: AccountEntities) : Accounts {
         entities.update("emailConfirmedAt = ?1 where id = ?2 and emailConfirmedAt is null", confirmedAt, account.value)
     }
 
+    override fun changePassword(account: AccountId, passwordHash: PasswordHash) {
+        entities.update("passwordHash = ?1 where id = ?2", passwordHash.encoded, account.value)
+    }
+
     override fun changeRole(account: AccountId, from: Role?, to: Role): Boolean {
         // Na disputa, o PostgreSQL confere a condição de novo depois da troca do outro pedido, que já não vale.
         val changed = if (from == null) {

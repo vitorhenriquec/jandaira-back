@@ -25,8 +25,13 @@ class MailboxMessage(private val json: JsonNode) {
     /** O código do link, que vem depois do `#`. */
     val code: String get() = link.substringAfter('#')
 
+    /** O código de troca de senha, da linha própria dele no texto puro, como "482 913", sem o espaço. */
+    val resetCode: String get() =
+        checkNotNull(RESET_CODE.find(text)) { "a mensagem não tem código: $subject" }.groupValues.drop(1).joinToString("")
+
     private companion object {
         val LINK = Regex("""https?://\S+/confirmar-email#\S+""")
+        val RESET_CODE = Regex("""(?m)^(\d{3}) (\d{3})\r?$""")
     }
 }
 

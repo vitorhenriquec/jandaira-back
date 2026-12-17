@@ -1,6 +1,7 @@
 package jandaira.accounts.application
 
 import jandaira.accounts.domain.AccountId
+import java.util.UUID
 
 /** O que acontece às contas e outros precisam saber. Grava na mesma transação da mudança. */
 interface AccountEvents {
@@ -9,4 +10,10 @@ interface AccountEvents {
      * conta. O link novo invalida o anterior.
      */
     fun confirmationRequested(account: AccountId)
+
+    /**
+     * Alguém pediu um código de troca de senha. O evento leva só o id do pedido, com ou sem conta: a conta revelaria
+     * na outbox quem tem conta (AD-31).
+     */
+    fun passwordResetRequested(request: UUID)
 }

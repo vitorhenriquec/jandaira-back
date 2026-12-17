@@ -27,6 +27,10 @@ class PanacheSessions(private val entities: SessionEntities) : Sessions {
         entities.delete("tokenHash = ?1", tokenHash.bytes)
     }
 
+    override fun closeAllOf(account: AccountId) {
+        entities.delete("account.id = ?1", account.value)
+    }
+
     private fun toSession(entity: SessionEntity): Session {
         val account = entity.account
         return Session(
