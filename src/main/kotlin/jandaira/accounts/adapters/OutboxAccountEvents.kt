@@ -5,7 +5,7 @@ import jandaira.accounts.application.AccountEvents
 import jandaira.accounts.domain.AccountId
 import jandaira.events.application.Outbox
 
-/** Tipo do evento e, com o prefixo `jandaira.`, o assunto dele no NATS. */
+/** Tipo do evento: o módulo e o que aconteceu. */
 const val CONFIRMATION_REQUESTED = "accounts.confirmation-requested"
 
 @ApplicationScoped

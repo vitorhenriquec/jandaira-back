@@ -1,12 +1,19 @@
 package jandaira.events.application
 
+import java.time.Duration
 import java.time.Instant
 import java.util.UUID
 
-/** Eventos da outbox que o JetStream ainda não confirmou. */
+/** Eventos da outbox que ainda não foram tratados. */
 interface PendingEvents {
-    /** Os mais velhos primeiro, travados até o fim da transação. Os que outro worker já travou ficam de fora. */
-    fun lockOldest(limit: Int): List<Event>
+    /**
+     * Toma até [limit] eventos vencidos, dos mais velhos aos mais novos, e os segura por [lease]: até lá, nenhum
+     * outro worker os vê. Se este worker cair no meio, eles voltam sozinhos quando o prazo passar.
+     */
+    fun claimDue(limit: Int, lease: Duration): List<ClaimedEvent>
 
-    fun markPublished(id: UUID, at: Instant)
+    fun markHandled(id: UUID, at: Instant)
+
+    /** Devolve o evento, para outra tentativa daqui a [delay]. */
+    fun retryLater(id: UUID, delay: Duration)
 }

@@ -9,10 +9,10 @@ Kotlin, Quarkus 4 e Java 25. Você só precisa do Docker.
 Para a API, suba antes os serviços, na pasta `../jandaira-infra`, com `./scripts/iniciar.sh`. Rode-o de novo depois de atualizar `jandaira-infra`: ele cria os segredos que faltarem, e sem eles a API não liga.
 
 ```sh
-docker compose up -d --build --wait   # API em http://localhost:8081, e o worker
+docker compose up -d --build --wait   # API, que também é o worker, em http://localhost:8081
 docker compose run --rm tests         # testes, sem precisar de jandaira-infra
 docker compose run --rm tests ./gradlew test --no-daemon --tests 'jandaira.accounts.domain.*'  # só uma parte
-docker compose down                   # desliga a API e o worker
+docker compose down                   # desliga a API
 ```
 
 Os testes sobem os próprios serviços em containers, com [Testcontainers](https://testcontainers.com), e os apagam no fim. Não tocam no banco de desenvolvimento. Para isso, o container dos testes controla o Docker da máquina.
@@ -45,11 +45,17 @@ O cookie da sessão é `Secure`. No navegador, use a Jandaira por HTTPS, como ex
 
 ### Worker e e-mails
 
-O serviço `worker` é a mesma imagem da API, com `JANDAIRA_WORKER=true`. Ele não tem porta. A API grava cada evento na outbox do PostgreSQL, na mesma transação da mudança, e nunca fala com o NATS. O worker publica os eventos no NATS, que os guarda por 14 dias, e os consome. Se o NATS cai, a API continua funcionando, e os eventos esperam na outbox.
+No piloto, a API e o worker são um processo só, no limite de 512 MB, para tudo caber na VPS de 2 GB com folga (AD-36). A API grava cada evento na outbox do PostgreSQL, na mesma transação da mudança. O worker, no mesmo processo, lê a outbox a cada segundo e trata cada evento com o tratador do módulo dono dele. Para separar os dois, suba outra cópia da imagem e ligue a API com `JANDAIRA_WORKER=false`: ela passa a só gravar, e a outra cópia trata os eventos.
 
-Ao criar uma conta pelo formulário, o worker envia a mensagem de confirmação. Na sua máquina, ela chega ao Mailpit de `jandaira-infra`, em `http://127.0.0.1:8025`, que não entrega nada a ninguém. Para isso, suba `jandaira-infra` com `./scripts/iniciar.sh dev`. Se o envio falha, o worker tenta de novo, com espera de 1 s que dobra a cada falha até 5 minutos, sem desistir. Uma mensagem repetida da fila não envia outro e-mail: o worker confere no PostgreSQL. Se o worker cair logo depois de enviar, antes de marcar o envio, a mensagem pode sair de novo, com um link novo, que invalida o anterior.
+Ao criar uma conta pelo formulário, o worker envia a mensagem de confirmação. Na sua máquina, ela chega ao Mailpit de `jandaira-infra`, em `http://127.0.0.1:8025`, que não entrega nada a ninguém. Para isso, suba `jandaira-infra` com `./scripts/iniciar.sh dev`. Se o envio falha, o worker tenta de novo, com espera de 1 s que dobra a cada falha até 5 minutos, sem desistir. Um evento tratado duas vezes não envia outro e-mail: o worker confere no PostgreSQL. Se o worker cair logo depois de enviar, antes de marcar o envio, a mensagem pode sair de novo, com um link novo, que invalida o anterior.
 
 O link da mensagem leva a `JANDAIRA_ENDERECO_PUBLICO`, por padrão `https://jandaira.localhost:8443`, com o código depois do `#`. O banco guarda só o resumo SHA-256 do código e o prazo de 7 dias, contados do envio. O remetente muda em `JANDAIRA_EMAIL_REMETENTE`.
+
+### Memória e o que fica fora do MVP
+
+No MVP e no piloto, back, infra e web rodam juntos numa VPS de 2 GB de RAM, com folga: a soma dos `mem_limit` dos containers de produção dos três repositórios é no máximo 1.536 MB (AD-36). Antes de acrescentar um serviço ou aumentar um limite, confira a soma.
+
+Quando a VPS ainda tinha 1 GB, saíram em 2026-12-17 o OpenSearch, o RustFS, o NATS e o worker em container próprio. Eles só voltam depois do MVP e do piloto com as professoras, e só se a medição do piloto pedir. Cada um volta por um adapter novo atrás da mesma porta da `application`, sem mexer no domínio: a busca (AD-3), a porta `AttachmentStorage` dos anexos (AD-8) e os tratadores de eventos (AD-34).
 
 ## Organização
 
@@ -62,7 +68,7 @@ Cada módulo fica em `src/main/kotlin/jandaira/<módulo>` e tem o próprio esque
 | `learningobjects` | Objetos de aprendizagem digitais e analógicos |
 | `attachments` | Anexos |
 | `accounts` | Professor, sessão e dados pessoais |
-| `events` | Outbox e publicação dos eventos no NATS |
+| `events` | Outbox e o worker que trata os eventos dela |
 
 ## Como escrevemos código
 
@@ -76,13 +82,13 @@ adapters  ->  application  ->  domain
 |---|---|---|
 | `domain` | Entidades, objetos de valor e regras, com os nomes que os professores usam (DDD) | Só Kotlin e Java |
 | `application` | Casos de uso e portas, que são interfaces. É a única parte que outro módulo pode usar | O domínio e anotações de injeção e transação |
-| `adapters` | API web, banco, OpenSearch, RustFS, NATS e e-mail. Implementam as portas (Adapter) | Tudo acima e as bibliotecas |
+| `adapters` | API web, banco e e-mail. Implementam as portas (Adapter) | Tudo acima e as bibliotecas |
 
 `ArchitectureTest` reprova quem desrespeita essas camadas. O resto se confere na revisão:
 
 - **OOP e DDD:** a regra fica no objeto que tem os dados. A `Lesson` se publica; ninguém muda o estado dela por fora.
 - **SOLID:** um motivo para mudar por classe, interfaces pequenas e caso de uso que depende da porta, não da tecnologia.
-- **Strategy:** só quando houver duas formas reais de fazer a mesma coisa. Exemplo previsto: buscar no OpenSearch ou, se ele cair, no PostgreSQL.
+- **Strategy:** só quando houver duas formas reais de fazer a mesma coisa. Hoje não há nenhuma.
 - **Banco:** pelo Hibernate ORM com Panache, com as entidades só em `adapters`. O Flyway é o único dono das tabelas, e o Hibernate só confere se elas batem com as entidades. SQL nativo só onde o ORM não alcança, como a trava de `AttemptLock`, que segura as contagens das entradas erradas e dos pedidos da mensagem de confirmação.
 - **KISS e YAGNI:** nada de classe, camada ou opção para um futuro imaginado.
 - **DRY:** não repetir uma regra de negócio. Código parecido em módulos diferentes pode continuar separado, se muda por motivos diferentes.
@@ -93,7 +99,7 @@ Quando os princípios brigarem, vence o código mais simples que respeita as cam
 
 ## Segredos
 
-A API e o worker leem as senhas do OpenBao, como a da fila, `fila.senha`. `jandaira-infra` cria o acesso deles, só de leitura. Não há senha neste repositório.
+A aplicação lê as senhas do OpenBao, como a do banco, `banco.senha`. `jandaira-infra` cria o acesso deles, só de leitura. Não há senha neste repositório.
 
 ## Licença
 
