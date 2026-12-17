@@ -51,6 +51,26 @@ Ao criar uma conta pelo formulário, o worker envia a mensagem de confirmação.
 
 O link da mensagem leva a `JANDAIRA_ENDERECO_PUBLICO`, por padrão `https://jandaira.localhost:8443`, com o código depois do `#`. O banco guarda só o resumo SHA-256 do código e o prazo de 7 dias, contados do envio. O remetente muda em `JANDAIRA_EMAIL_REMETENTE`.
 
+### Esqueci a senha
+
+São três pedidos, com e-mail, código e senha só no corpo:
+
+```sh
+# pede o código: 202, com ou sem conta para o e-mail
+curl -i http://localhost:8081/api/v1/password-reset/requests -H 'X-Jandaira-Request: 1' \
+  -H 'Content-Type: application/json' -d '{"email":"ana@exemplo.com"}'
+
+# confere o código da mensagem "Código para trocar sua senha" (no Mailpit): 204 e o cookie da permissão
+curl -i -c permissao.txt http://localhost:8081/api/v1/password-reset/code -H 'X-Jandaira-Request: 1' \
+  -H 'Content-Type: application/json' -d '{"email":"ana@exemplo.com","code":"482913"}'
+
+# troca a senha com a permissão: 204, e a conta fecha em todos os aparelhos
+curl -i -b permissao.txt http://localhost:8081/api/v1/password-reset/password -H 'X-Jandaira-Request: 1' \
+  -H 'Content-Type: application/json' -d '{"password":"Nuvem#82kt"}'
+```
+
+O worker sorteia o código na hora do envio. O banco guarda só o HMAC dele, ligado ao e-mail, com a chave `contas.chave-hmac-codigo`, que `jandaira-infra` cria no OpenBao. O código vale 15 minutos desde o envio, uma vez, e só o último enviado vale. Pedido sem conta, ou que o worker pega 15 minutos depois, não envia nada. O código certo dá, no cookie `__Host-jandaira-password-reset`, 15 minutos para trocar a senha. Código errado é 422; vencido, usado ou trocado, 410. Os limites de erros e de pedidos ainda não existem: até eles chegarem (história 1.25), esta função não vai para `main`.
+
 ### Primeiro administrador
 
 O papel de Administrador nasce de um comando no servidor. Ele roda no serviço `grant-administrator`, com a mesma imagem e os mesmos segredos da API, mas sem o worker e com 256 MB. A conta precisa existir e ter o e-mail confirmado:

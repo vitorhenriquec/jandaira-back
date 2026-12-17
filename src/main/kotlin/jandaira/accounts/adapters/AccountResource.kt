@@ -15,7 +15,6 @@ import jandaira.accounts.domain.SessionToken
 import jandaira.accounts.domain.Violation
 import jandaira.accounts.domain.ViolationCode
 import jandaira.http.CSRF_HEADER
-import jandaira.http.FieldError
 import jandaira.http.PROBLEM_JSON
 import jandaira.http.Problem
 import org.eclipse.microprofile.openapi.annotations.Operation
@@ -25,8 +24,6 @@ import org.eclipse.microprofile.openapi.annotations.media.Schema
 import org.eclipse.microprofile.openapi.annotations.parameters.Parameter
 import org.eclipse.microprofile.openapi.annotations.parameters.RequestBody
 import org.eclipse.microprofile.openapi.annotations.responses.APIResponse
-
-private const val UNPROCESSABLE_CONTENT = 422
 
 @Path("/v1/accounts")
 class AccountResource(private val createAccount: CreateAccount) {
@@ -74,16 +71,10 @@ class AccountResource(private val createAccount: CreateAccount) {
     private fun respondTo(creation: AccountCreation): Response =
         when (creation) {
             is AccountCreation.Created -> creation.openedSession.toResponse()
-            is AccountCreation.Refused -> Problem(
-                UNPROCESSABLE_CONTENT, "Confira os campos", "Corrija os campos indicados e envie de novo.",
-                creation.violations.map(::toFieldError),
-            ).toResponse()
+            is AccountCreation.Refused -> refusedFields(creation.violations)
             AccountCreation.EmailAlreadyUsed -> Problem(
                 Response.Status.CONFLICT.statusCode, "E-mail já usado", "Já existe uma conta com este e-mail.",
                 listOf(toFieldError(Violation(AccountField.EMAIL, ViolationCode.ALREADY_USED))),
             ).toResponse()
         }
-
-    private fun toFieldError(violation: Violation) =
-        FieldError(violation.field.name.lowercase(), violation.code.name)
 }

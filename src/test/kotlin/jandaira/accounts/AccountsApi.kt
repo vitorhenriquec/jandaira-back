@@ -16,6 +16,7 @@ import java.util.UUID
 import kotlin.random.Random
 
 const val SESSION_COOKIE = "__Host-jandaira-session"
+const val PASSWORD_RESET_COOKIE = "__Host-jandaira-password-reset"
 const val VALID_PASSWORD = "Bola#73fim"
 
 fun newEmail() = "ana-${UUID.randomUUID()}@exemplo.com"
@@ -106,4 +107,19 @@ fun closeSession(token: String? = null): Response {
     val request = given().header("X-Jandaira-Request", "1")
     if (token != null) request.cookie(SESSION_COOKIE, token)
     return request.delete("/api/v1/session")
+}
+
+/** Pede o código de troca de senha, como "Enviar o código" faz: o e-mail vai no corpo. */
+fun requestPasswordResetCode(email: String?): Response =
+    send("/api/v1/password-reset/requests", mapOf("email" to email), null)
+
+/** Confere o código, como "Continuar" faz: o e-mail e o código vão no corpo. */
+fun checkPasswordResetCode(email: String?, code: String?): Response =
+    send("/api/v1/password-reset/code", mapOf("email" to email, "code" to code), null)
+
+/** Troca a senha com a permissão do cookie, como "Trocar a senha" faz, no navegador que pode ter uma sessão aberta. */
+fun changePasswordByCode(password: String?, permission: String?, token: String? = null): Response {
+    val request = given()
+    if (permission != null) request.cookie(PASSWORD_RESET_COOKIE, permission)
+    return send("/api/v1/password-reset/password", mapOf("password" to password), token, request)
 }

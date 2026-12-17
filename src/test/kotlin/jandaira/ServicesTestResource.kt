@@ -30,6 +30,7 @@ private val STARTUP_TIMEOUT = Duration.ofMinutes(3)
 class ServicesTestResource : QuarkusTestResourceLifecycleManager {
     private val databasePassword = randomPassword()
     private val attemptsHmacKey = randomPassword()
+    private val resetCodeHmacKey = randomPassword()
     private val openBaoRootToken = randomPassword()
 
     private val postgres = container("postgres:18.7-alpine", POSTGRES_PORT)
@@ -83,6 +84,7 @@ class ServicesTestResource : QuarkusTestResourceLifecycleManager {
             "kv", "put", "jandaira/backend",
             "banco.senha=$databasePassword",
             "contas.chave-hmac=$attemptsHmacKey",
+            "contas.chave-hmac-codigo=$resetCodeHmacKey",
         )
     }
 

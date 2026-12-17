@@ -48,6 +48,11 @@ class InMemoryAccounts : Accounts {
         emailConfirmedAt.putIfAbsent(account, confirmedAt)
     }
 
+    override fun changePassword(account: AccountId, passwordHash: PasswordHash) {
+        val (email, stored) = byEmail.entries.first { it.value.id == account }.toPair()
+        byEmail[email] = Account(stored.id, stored.name, stored.email, passwordHash, stored.isEmailConfirmed, stored.role)
+    }
+
     override fun changeRole(account: AccountId, from: Role?, to: Role): Boolean {
         beforeChangingRole()
         if (roles[account] != from) return false
@@ -66,9 +71,14 @@ class InMemoryRoleHistory : RoleHistory {
 
 class InMemoryAccountEvents : AccountEvents {
     val confirmationsRequested = mutableListOf<AccountId>()
+    val passwordResetsRequested = mutableListOf<UUID>()
 
     override fun confirmationRequested(account: AccountId) {
         confirmationsRequested += account
+    }
+
+    override fun passwordResetRequested(request: UUID) {
+        passwordResetsRequested += request
     }
 }
 
@@ -84,6 +94,10 @@ class InMemorySessions : Sessions {
 
     override fun close(tokenHash: SessionTokenHash) {
         open.remove(String(tokenHash.bytes))
+    }
+
+    override fun closeAllOf(account: AccountId) {
+        open.values.removeIf { it == account }
     }
 }
 

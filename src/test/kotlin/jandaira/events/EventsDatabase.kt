@@ -32,6 +32,16 @@ class EventsDatabase(private val dataSource: DataSource) {
         read = ::toRow,
     )
 
+    /** Os eventos de um item, como o pedido de código de troca de senha, do mais velho para o mais novo. */
+    fun eventsAbout(item: UUID): List<OutboxRow> = query(
+        """
+        SELECT id, type, item_id, actor_id, attempts, next_attempt_at, handled_at FROM events.outbox
+        WHERE item_id = ?::uuid ORDER BY id
+        """,
+        item.toString(),
+        read = ::toRow,
+    )
+
     fun columnsOfOutbox() = query(
         "SELECT column_name FROM information_schema.columns WHERE table_schema = 'events' AND table_name = 'outbox'",
     ) { it.getString(1) }.toSet()
