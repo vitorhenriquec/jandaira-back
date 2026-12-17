@@ -20,7 +20,6 @@ val quarkusVersion = providers.gradleProperty("quarkusVersion").get()
 
 dependencies {
     implementation(enforcedPlatform("io.quarkus.platform:quarkus-bom:$quarkusVersion"))
-    implementation(enforcedPlatform("io.quarkus.platform:quarkus-amazon-services-bom:$quarkusVersion"))
 
     implementation("io.quarkus:quarkus-kotlin")
     implementation("io.quarkus:quarkus-arc")
@@ -38,18 +37,11 @@ dependencies {
     implementation("org.flywaydb:flyway-database-postgresql")
     // Argon2id, para o resumo da senha. A versão vem do BOM do Quarkus.
     implementation("org.bouncycastle:bcprov-jdk18on")
-    // RustFS, pela API S3
-    implementation("io.quarkiverse.amazonservices:quarkus-amazon-s3")
-    implementation("software.amazon.awssdk:url-connection-client")
-    // OpenSearch
-    implementation("io.quarkiverse.opensearch:quarkus-opensearch-java-client:4.0.1")
-    implementation("io.quarkiverse.opensearch:quarkus-opensearch-transport-apache:4.0.1")
     // OpenBao, compatível com a API do Vault
     implementation("io.quarkiverse.vault:quarkus-vault:5.0.0")
-    // Worker: lê a outbox no tempo certo, publica no NATS e envia os e-mails por SMTP
+    // Worker: trata os eventos da outbox no tempo certo e envia os e-mails por SMTP
     implementation("io.quarkus:quarkus-scheduler")
     implementation("io.quarkus:quarkus-mailer")
-    implementation("io.nats:jnats:2.27.0")
 
     testImplementation("io.quarkus:quarkus-junit")
     testImplementation("io.rest-assured:rest-assured")

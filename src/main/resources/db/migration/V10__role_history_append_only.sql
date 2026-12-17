@@ -1,4 +1,4 @@
--- A V8 tirou UPDATE do usuário da API no histórico, mas a conferência da chave estrangeira, ao apagar uma conta,
+-- A V9 tirou UPDATE do usuário da API no histórico, mas a conferência da chave estrangeira, ao apagar uma conta,
 -- lê accounts.role_history com FOR KEY SHARE, que exige UPDATE. Sem ele, nenhuma conta podia ser apagada, nem as
 -- sem histórico. O UPDATE volta, e um gatilho recusa a troca de qualquer linha: o histórico continua só crescendo
 -- (AD-29). DELETE e TRUNCATE seguem revogados.

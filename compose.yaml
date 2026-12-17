@@ -2,10 +2,10 @@
 name: jandaira-back
 
 services:
+  # A API e, no mesmo processo, o worker (AD-34): trata os eventos da outbox e envia os e-mails.
   api:
     build: .
     image: jandaira-back:local
-    environment: { JANDAIRA_BUSCA_ACEITAR_QUALQUER_CERTIFICADO: "true" }
     secrets: [backend-papel, backend-chave]
     networks:
       internal: { aliases: [jandaira-back] }
@@ -21,25 +21,22 @@ services:
       retries: 6
       start_period: 15s
 
-  # A mesma imagem e os mesmos segredos da API, em modo worker (AD-34): publica a outbox no NATS, consome os
-  # eventos e envia os e-mails. Não tem porta nem rota no Caddy; só a rede interna.
-  worker:
+  # O comando que dá o primeiro papel de Administrador: "docker compose run --rm -T grant-administrator <e-mail>".
+  # Mesma imagem e segredos da API, sem portas, sem o nome jandaira-back e sem o worker. Sem o e-mail, mostra o uso e
+  # termina. Só roda com "run": os 256 MB contam no teto do AD-36 apenas enquanto o comando roda.
+  grant-administrator:
+    profiles: [command]
+    build: .
     image: jandaira-back:local
-    # Liga depois da API: a imagem é a que ela constrói, e as migrações já rodaram.
-    depends_on:
-      api: { condition: service_healthy }
-    environment: { JANDAIRA_WORKER: "true", JANDAIRA_BUSCA_ACEITAR_QUALQUER_CERTIFICADO: "true" }
+    entrypoint: ["/entrypoint.sh", "java", "-jar", "quarkus-run.jar", "grant-administrator"]
+    command: []
+    environment:
+      JANDAIRA_WORKER: "false"
     secrets: [backend-papel, backend-chave]
     networks: [internal]
-    mem_limit: 384m
+    mem_limit: 256m
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
-    healthcheck:
-      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /q/health/ready HTTP/1.0\\r\\n\\r\\n' >&3 && head -1 <&3 | grep -q ' 200 '"]
-      interval: 10s
-      timeout: 5s
-      retries: 6
-      start_period: 15s
 
   # Não depende de jandaira-infra: sobe os próprios serviços, com Testcontainers.
   tests:

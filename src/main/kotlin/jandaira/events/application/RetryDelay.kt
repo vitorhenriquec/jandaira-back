@@ -9,7 +9,7 @@ private val LONGEST_WAIT = Duration.ofMinutes(5)
 private const val DELIVERIES_UNTIL_THE_CEILING = 10
 
 /**
- * Quanto um consumidor espera antes de tentar de novo, depois da entrega número [delivery] (a primeira é 1):
+ * Quanto o worker espera antes de tentar de novo, depois da tentativa número [delivery] (a primeira é 1):
  * 1 s, e o dobro a cada falha, até 5 minutos. Ele nunca desiste.
  */
 fun retryDelayAfter(delivery: Long): Duration {

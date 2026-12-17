@@ -23,8 +23,15 @@ class OutboxEntity(
     @Column(name = "id")
     var id: UUID? = null
 
-    @Column(name = "published_at")
-    var publishedAt: Instant? = null
+    @Column(name = "attempts")
+    var attempts: Int = 0
+
+    // O banco a preenche com a hora dele: a linha nasce vencida.
+    @Column(name = "next_attempt_at", insertable = false)
+    var nextAttemptAt: Instant? = null
+
+    @Column(name = "handled_at")
+    var handledAt: Instant? = null
 }
 
 @ApplicationScoped

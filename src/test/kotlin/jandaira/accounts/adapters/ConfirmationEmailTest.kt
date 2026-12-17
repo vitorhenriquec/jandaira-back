@@ -4,7 +4,6 @@ import io.quarkus.test.common.WithTestResource
 import io.quarkus.test.junit.QuarkusTest
 import jakarta.inject.Inject
 import jandaira.Mailbox
-import jandaira.Queue
 import jandaira.ServicesTestResource
 import jandaira.accounts.AccountsDatabase
 import jandaira.accounts.ManualClock
@@ -13,11 +12,10 @@ import jandaira.accounts.application.requestAt
 import jandaira.accounts.createAccount
 import jandaira.accounts.domain.AccountId
 import jandaira.accounts.newEmail
-import jandaira.eventId
 import jandaira.events.EventsDatabase
 import jandaira.eventually
 import jandaira.logWhile
-import jandaira.events.application.subjectOf
+import jandaira.events.application.Event
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -33,7 +31,7 @@ import java.util.UUID
 private const val INDEPENDENT = "Iniciativa independente, sem vínculo com o governo."
 private const val LINK_START = "https://jandaira.localhost:8443/confirmar-email#"
 
-/** O caminho inteiro, com serviços reais: o cadastro, a outbox, o NATS, o worker e o Mailpit. */
+/** O caminho inteiro, com serviços reais: o cadastro, a outbox, o worker e o Mailpit. */
 @QuarkusTest
 @WithTestResource(ServicesTestResource::class)
 class ConfirmationEmailTest {
@@ -50,7 +48,7 @@ class ConfirmationEmailTest {
     lateinit var sendConfirmationEmail: SendConfirmationEmail
 
     @Inject
-    lateinit var consumer: NatsConfirmationEmailConsumer
+    lateinit var handler: ConfirmationEmailHandler
 
     private val mailbox = Mailbox()
 
@@ -130,7 +128,7 @@ class ConfirmationEmailTest {
         mailbox.refuseRecipients(false)
 
         val code = mailbox.first(email).code
-        Queue().use { it.waitUntilEmailsAreHandled() }
+        eventually("o worker marcar o evento") { events.eventsOf(email).single().handledAt }
         assertEquals(1, mailbox.count(email))
         val sent = checkNotNull(accounts.confirmationOf(email))
         assertArrayEquals(sha256(code), sent.tokenHash, "o link enviado é o que vale")
@@ -139,18 +137,14 @@ class ConfirmationEmailTest {
     }
 
     @Test
-    fun `the same message delivered again to the consumer sends no other e-mail`() {
+    fun `the same event handed again to the handler sends no other e-mail`() {
         val email = newEmail()
         createAccount(email = email).then().statusCode(201)
         mailbox.first(email)
-        val event = events.eventsOf(email).single()
+        val row = eventually("o worker marcar o evento") { events.eventsOf(email).single().takeIf { it.handledAt != null } }
 
-        Queue().use { queue ->
-            queue.waitUntilEmailsAreHandled()
-            val stored = checkNotNull(queue.lastOn(subjectOf(CONFIRMATION_REQUESTED)))
-            assertEquals(event.id, stored.eventId, "outro evento chegou depois")
-            consumer.receive(queue.redeliver(stored.seq))
-        }
+        val account = UUID.fromString(row.itemId)
+        handler.handle(Event(UUID.fromString(row.id), row.type, account, account))
 
         assertEquals(1, mailbox.count(email))
     }
