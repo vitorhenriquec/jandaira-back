@@ -6,6 +6,7 @@ import jandaira.accounts.domain.AccountId
 import jandaira.accounts.domain.Email
 import jandaira.accounts.domain.PasswordHash
 import jandaira.accounts.domain.PersonName
+import jandaira.accounts.domain.Role
 import java.time.Instant
 
 interface Accounts {
@@ -19,4 +20,10 @@ interface Accounts {
 
     /** Marca o e-mail da conta como confirmado. Se ele já estava, guarda a primeira vez. */
     fun confirmEmail(account: AccountId, confirmedAt: Instant)
+
+    /**
+     * Troca o papel da conta só se ele ainda é [from], e diz se trocou. De dois pedidos ao mesmo tempo, só um
+     * troca: o outro encontra o papel já trocado.
+     */
+    fun changeRole(account: AccountId, from: Role?, to: Role): Boolean
 }

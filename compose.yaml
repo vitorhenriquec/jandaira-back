@@ -21,6 +21,23 @@ services:
       retries: 6
       start_period: 15s
 
+  # O comando que dá o primeiro papel de Administrador: "docker compose run --rm -T grant-administrator <e-mail>".
+  # Mesma imagem e segredos da API, sem portas, sem o nome jandaira-back e sem o worker. Sem o e-mail, mostra o uso e
+  # termina. Só roda com "run": os 256 MB contam no teto do AD-36 apenas enquanto o comando roda.
+  grant-administrator:
+    profiles: [command]
+    build: .
+    image: jandaira-back:local
+    entrypoint: ["/entrypoint.sh", "java", "-jar", "quarkus-run.jar", "grant-administrator"]
+    command: []
+    environment:
+      JANDAIRA_WORKER: "false"
+    secrets: [backend-papel, backend-chave]
+    networks: [internal]
+    mem_limit: 256m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
   # Não depende de jandaira-infra: sobe os próprios serviços, com Testcontainers.
   tests:
     profiles: [tests]

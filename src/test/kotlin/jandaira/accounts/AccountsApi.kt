@@ -5,6 +5,8 @@ import io.restassured.RestAssured.given
 import io.restassured.http.ContentType
 import io.restassured.response.Response
 import io.restassured.specification.RequestSpecification
+import jandaira.Mailbox
+import jandaira.eventually
 import java.net.InetAddress
 import java.net.URI
 import java.net.http.HttpClient
@@ -63,6 +65,19 @@ private fun send(
     request.header("X-Jandaira-Request", "1").contentType(ContentType.JSON).body(body)
     if (token != null) request.cookie(SESSION_COOKIE, token)
     return request.post(path)
+}
+
+/**
+ * Cria a conta e confirma o e-mail pelo link da mensagem, como a pessoa faz. Devolve o código da sessão que o
+ * cadastro abriu.
+ */
+fun createConfirmedAccount(accounts: AccountsDatabase, email: String = newEmail()): String {
+    val token = createAccount(email = email).cookie(SESSION_COOKIE)
+    val code = Mailbox().first(email).code
+    // O Mailpit recebe a mensagem um pouco antes de o worker marcar o envio, quando o link passa a valer.
+    eventually("marcar o envio") { accounts.confirmationOf(email)?.expiresAt }
+    confirmEmail(code).then().statusCode(204)
+    return token
 }
 
 /** Pede o nome e o e-mail da conta do link, como a página do link faz: o código vai no corpo. */

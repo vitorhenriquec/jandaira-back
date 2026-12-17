@@ -9,6 +9,8 @@ import jandaira.accounts.domain.Password
 import jandaira.accounts.domain.PasswordAttempt
 import jandaira.accounts.domain.PasswordHash
 import jandaira.accounts.domain.PersonName
+import jandaira.accounts.domain.Role
+import jandaira.accounts.domain.RoleChange
 import jandaira.accounts.domain.Session
 import jandaira.accounts.domain.SessionToken
 import jandaira.accounts.domain.SessionTokenHash
@@ -21,6 +23,12 @@ class InMemoryAccounts : Accounts {
     /** Quando cada conta confirmou o e-mail. */
     val emailConfirmedAt = mutableMapOf<AccountId, Instant>()
 
+    /** O papel de cada conta que tem um. */
+    val roles = mutableMapOf<AccountId, Role>()
+
+    /** Roda logo antes de cada troca de papel, como outro pedido que chega no meio. */
+    var beforeChangingRole: () -> Unit = {}
+
     override fun add(name: PersonName, email: Email, passwordHash: PasswordHash): AccountId? {
         if (email.value in byEmail) return null
         return AccountId(UUID.randomUUID()).also {
@@ -29,13 +37,30 @@ class InMemoryAccounts : Accounts {
     }
 
     override fun findByEmail(email: Email): Account? =
-        byEmail[email.value]?.let { Account(it.id, it.name, it.email, it.passwordHash, it.id in emailConfirmedAt) }
+        byEmail[email.value]?.let {
+            Account(it.id, it.name, it.email, it.passwordHash, it.id in emailConfirmedAt, roles[it.id])
+        }
 
     override fun find(account: AccountId): AccountContact? =
         byEmail.entries.firstOrNull { it.value.id == account }?.let { AccountContact(it.value.name, it.key) }
 
     override fun confirmEmail(account: AccountId, confirmedAt: Instant) {
         emailConfirmedAt.putIfAbsent(account, confirmedAt)
+    }
+
+    override fun changeRole(account: AccountId, from: Role?, to: Role): Boolean {
+        beforeChangingRole()
+        if (roles[account] != from) return false
+        roles[account] = to
+        return true
+    }
+}
+
+class InMemoryRoleHistory : RoleHistory {
+    val changes = mutableListOf<RoleChange>()
+
+    override fun add(change: RoleChange) {
+        changes += change
     }
 }
 

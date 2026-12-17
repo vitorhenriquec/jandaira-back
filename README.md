@@ -51,6 +51,29 @@ Ao criar uma conta pelo formulário, o worker envia a mensagem de confirmação.
 
 O link da mensagem leva a `JANDAIRA_ENDERECO_PUBLICO`, por padrão `https://jandaira.localhost:8443`, com o código depois do `#`. O banco guarda só o resumo SHA-256 do código e o prazo de 7 dias, contados do envio. O remetente muda em `JANDAIRA_EMAIL_REMETENTE`.
 
+### Primeiro administrador
+
+O papel de Administrador nasce de um comando no servidor. Ele roda no serviço `grant-administrator`, com a mesma imagem e os mesmos segredos da API, mas sem o worker e com 256 MB. A conta precisa existir e ter o e-mail confirmado:
+
+```sh
+docker compose run --rm -T grant-administrator <e-mail>
+```
+
+| Saída | Quando |
+|---|---|
+| 0 | A conta ganhou o papel, ou já o tinha. Nos dois casos, a mensagem diz qual |
+| 1 | Falha inesperada, como banco ou OpenBao fora do ar. Nada muda |
+| 2 | Falta o e-mail. A mensagem mostra o uso |
+| 3 | Recusado: nenhuma conta tem o e-mail, ou ela ainda não o confirmou. Nada muda |
+
+O comando nunca pede senha, e nem a mensagem nem os logs mostram o e-mail. A troca vale no pedido seguinte da pessoa, sem ela entrar de novo: a API lê o papel no banco a cada pedido. O histórico `accounts.role_history` guarda o papel antes e depois, a hora e o nome do comando, como "Sistema". O usuário do banco da API não altera nem apaga essas linhas.
+
+O serviço `grant-administrator` não publica portas nem tem o nome `jandaira-back` na rede, então o Caddy nunca chega a ele. Ele só sobe com `docker compose run`, nunca com `up`. Com argumentos, a aplicação nunca trata eventos da outbox, mesmo com `JANDAIRA_WORKER=true`: quem envia e-mails é só a `api`.
+
+Enquanto o comando roda, a soma dos `mem_limit` chega a 1.536 MB, o teto do AD-36: 1.280 MB da produção mais os 256 MB do comando, só por alguns segundos. Não rode dois comandos ao mesmo tempo no servidor.
+
+Um banco local que já aplicou a antiga `V8__account_roles` (a 1.4 antes de 2026-12-17) não passa na validação do Flyway: a V8 agora é a da outbox, e o papel veio para a V9. Recrie o banco de `jandaira-infra` antes de subir a API.
+
 ### Memória e o que fica fora do MVP
 
 No MVP e no piloto, back, infra e web rodam juntos numa VPS de 2 GB de RAM, com folga: a soma dos `mem_limit` dos containers de produção dos três repositórios é no máximo 1.536 MB (AD-36). Antes de acrescentar um serviço ou aumentar um limite, confira a soma.

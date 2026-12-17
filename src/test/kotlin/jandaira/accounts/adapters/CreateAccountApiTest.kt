@@ -176,7 +176,7 @@ class CreateAccountApiTest {
         assertFalse(stored.contains(VALID_PASSWORD))
         assertFalse(stored.contains(token))
         assertEquals(
-            setOf("id", "name", "email", "password_hash", "created_at", "email_confirmed_at", "updated_at"),
+            setOf("id", "name", "email", "password_hash", "created_at", "email_confirmed_at", "updated_at", "role"),
             database.columnsOf("accounts"),
         )
         assertEquals(setOf("token_hash", "account_id", "created_at"), database.columnsOf("sessions"))

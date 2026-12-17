@@ -14,6 +14,15 @@ class ConfirmationRow(
     val usedAt: Instant?,
 )
 
+/** Uma linha do histórico de papéis, como está no banco. */
+class RoleHistoryRow(
+    val roleBefore: String?,
+    val roleAfter: String?,
+    val changedAt: Instant,
+    val changedBy: String?,
+    val changedBySystem: String?,
+)
+
 /** Os carimbos de tempo de uma conta, como estão no banco. */
 class AccountTimestamps(val createdAt: Instant, val updatedAt: Instant)
 
@@ -121,6 +130,27 @@ class AccountsDatabase(private val dataSource: DataSource) {
             it.setString(2, email)
             check(it.executeUpdate() == 1) { "nenhuma conta com este e-mail" }
         }
+    }
+
+    /** O papel da conta do e-mail, ou nulo. */
+    fun roleOf(email: String): String? =
+        query("SELECT role FROM accounts.accounts WHERE email = ?", email) { it.getString(1) }.single()
+
+    /** O histórico de papéis da conta do e-mail, do mais velho para o mais novo. */
+    fun roleHistoryOf(email: String) = query(
+        """
+        SELECT h.role_before, h.role_after, h.changed_at, h.changed_by, h.changed_by_system
+        FROM accounts.role_history h JOIN accounts.accounts a ON a.id = h.account_id
+        WHERE a.email = ? ORDER BY h.id
+        """,
+        email,
+    ) {
+        RoleHistoryRow(it.getString(1), it.getString(2), it.getTimestamp(3).toInstant(), it.getString(4), it.getString(5))
+    }
+
+    /** Roda [sql] com o usuário da API, o mesmo da aplicação. */
+    fun executeAsTheApi(sql: String) = dataSource.connection.use { connection ->
+        connection.createStatement().use { it.execute(sql) }
     }
 
     private fun <T> query(sql: String, vararg parameters: String, read: (ResultSet) -> T): List<T> =

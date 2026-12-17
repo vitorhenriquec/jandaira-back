@@ -7,8 +7,9 @@ class Account(
     val email: String,
     val passwordHash: PasswordHash,
     val isEmailConfirmed: Boolean,
+    val role: Role? = null,
 ) {
     override fun toString() = "Account(***)"
 
-    fun toSession() = Session(id, name, email, isEmailConfirmed)
+    fun toSession() = Session(id, name, email, isEmailConfirmed, role)
 }

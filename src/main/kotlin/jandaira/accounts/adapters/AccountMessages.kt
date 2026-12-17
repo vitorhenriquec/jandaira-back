@@ -44,6 +44,12 @@ class SessionResponse(session: Session) {
 
     @get:Schema(required = true, description = "Falso até a pessoa confirmar o e-mail pelo link da mensagem.")
     val emailConfirmed: Boolean = session.isEmailConfirmed
+
+    @get:Schema(
+        required = true,
+        description = "Verdadeiro se a conta tem o papel de Administrador. Lido do banco a cada pedido.",
+    )
+    val administrator: Boolean = session.isAdministrator
 }
 
 /** Não é "data class" porque o toString mostraria o código do link. */
