@@ -52,20 +52,29 @@ class AccountListResource(private val listAccounts: ListAccounts) {
     )
     fun list(
         @Parameter(
+            required = false,
             description = "Partes do nome ou do e-mail, sem diferença de acento ou maiúscula. A conta precisa ter todas.",
             schema = Schema(type = SchemaType.STRING, maxLength = 254),
         )
         @QueryParam("search") search: String?,
-        @Parameter(description = "Só as contas com este papel.", schema = Schema(implementation = Role::class))
+        @Parameter(
+            required = false,
+            description = "Só as contas com este papel.",
+            schema = Schema(implementation = Role::class),
+        )
         @QueryParam("role") role: String?,
-        @Parameter(schema = Schema(implementation = AccountOrder::class, defaultValue = "NAME_ASC"))
+        @Parameter(required = false, schema = Schema(implementation = AccountOrder::class, defaultValue = "NAME_ASC"))
         @QueryParam("sort") sort: String?,
         @Parameter(
+            required = false,
             description = "A primeira página é a 0.",
             schema = Schema(type = SchemaType.INTEGER, minimum = "0", defaultValue = "0"),
         )
         @QueryParam("page") page: String?,
-        @Parameter(schema = Schema(type = SchemaType.INTEGER, minimum = "1", maximum = "100", defaultValue = "20"))
+        @Parameter(
+            required = false,
+            schema = Schema(type = SchemaType.INTEGER, minimum = "1", maximum = "100", defaultValue = "20"),
+        )
         @QueryParam("size") size: String?,
         @Parameter(hidden = true) @CookieParam(SESSION_COOKIE_NAME) token: String?,
     ): Response =

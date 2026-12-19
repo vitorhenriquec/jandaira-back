@@ -10,6 +10,7 @@ import jandaira.accounts.AccountsDatabase
 import jandaira.accounts.SESSION_COOKIE
 import jandaira.accounts.createAccount
 import jandaira.accounts.createAdministrator
+import jandaira.accounts.domain.Role
 import jandaira.accounts.listAccounts
 import jandaira.accounts.newEmail
 import org.hamcrest.Matchers.equalTo
@@ -186,6 +187,9 @@ class ListAccountsApiTest {
         assertEquals(setOf("200", "400", "401", "404"), (operation["responses"] as Map<*, *>).keys)
         val names = (operation["parameters"] as List<*>).map { (it as Map<*, *>)["name"] }
         assertEquals(setOf("search", "role", "sort", "page", "size"), names.toSet())
+        assertTrue((operation["parameters"] as List<*>).none { (it as Map<*, *>)["required"] == true })
+        val role = contract.getMap<String, Any>("components.schemas.ListedAccount.properties.role")
+        assertEquals(Role.entries.map { it.name }, role["enum"])
         assertTrue(contract.getMap<String, Any>("paths.'/api/v1/accounts'").containsKey("post"))
     }
 

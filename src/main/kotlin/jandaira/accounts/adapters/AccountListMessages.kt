@@ -2,7 +2,6 @@ package jandaira.accounts.adapters
 
 import jandaira.accounts.domain.AccountPage
 import jandaira.accounts.domain.ListedAccount
-import jandaira.accounts.domain.Role
 import org.eclipse.microprofile.openapi.annotations.media.Schema
 import java.util.UUID
 
@@ -18,8 +17,11 @@ class ListedAccountResponse(account: ListedAccount) {
     @get:Schema(required = true)
     val email: String = account.email
 
-    @get:Schema(required = true, nullable = true, description = "Nulo se a conta não tem papel.")
-    val role: Role? = account.role
+    // Como texto: com o próprio Role, que aceita nulo, o contrato diria que vale qualquer palavra.
+    @get:Schema(
+        required = true, enumeration = ["REVIEWER", "ADMINISTRATOR"], description = "Nulo se a conta não tem papel.",
+    )
+    val role: String? = account.role?.name
 
     @get:Schema(required = true, description = "Falso até a pessoa confirmar o e-mail pelo link da mensagem.")
     val emailConfirmed: Boolean = account.isEmailConfirmed
