@@ -2,6 +2,7 @@ package jandaira.accounts
 
 import jakarta.enterprise.context.ApplicationScoped
 import java.sql.ResultSet
+import java.sql.Timestamp
 import java.time.Instant
 import java.util.UUID
 import javax.sql.DataSource
@@ -176,6 +177,36 @@ class AccountsDatabase(private val dataSource: DataSource) {
     /** O papel da conta do e-mail, ou nulo. */
     fun roleOf(email: String): String? =
         query("SELECT role FROM accounts.accounts WHERE email = ?", email) { it.getString(1) }.single()
+
+    /** Troca o papel da conta direto na tabela, como outro administrador faria durante a sessão dela. */
+    fun changeRole(email: String, role: String?) = dataSource.connection.use { connection ->
+        connection.prepareStatement("UPDATE accounts.accounts SET role = ? WHERE email = ?").use {
+            it.setString(1, role)
+            it.setString(2, email)
+            check(it.executeUpdate() == 1) { "nenhuma conta com este e-mail" }
+        }
+    }
+
+    /** Cria a conta direto na tabela, para as listas terem muitas sem calcular senhas. Devolve o identificador. */
+    fun insertAccount(
+        name: String,
+        email: String,
+        role: String? = null,
+        emailConfirmedAt: Instant? = null,
+        createdAt: Instant = Instant.now(),
+    ): String = dataSource.connection.use { connection ->
+        connection.prepareStatement(
+            """
+            INSERT INTO accounts.accounts (name, email, password_hash, role, email_confirmed_at, created_at)
+            VALUES (?, ?, 'x', ?, ?, ?) RETURNING id
+            """,
+        ).use { statement ->
+            listOf(name, email, role).forEachIndexed { index, value -> statement.setString(index + 1, value) }
+            statement.setTimestamp(4, emailConfirmedAt?.let(Timestamp::from))
+            statement.setTimestamp(5, Timestamp.from(createdAt))
+            statement.executeQuery().use { rows -> rows.next(); rows.getString(1) }
+        }
+    }
 
     /** O histórico de papéis da conta do e-mail, do mais velho para o mais novo. */
     fun roleHistoryOf(email: String) = query(

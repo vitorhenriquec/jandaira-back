@@ -1,7 +1,10 @@
 package jandaira.accounts.adapters
 
+import com.github.dockerjava.api.async.ResultCallback
+import com.github.dockerjava.api.model.Frame
 import io.quarkus.test.common.WithTestResource
 import io.quarkus.test.junit.QuarkusTest
+import io.restassured.RestAssured
 import io.restassured.RestAssured.given
 import io.restassured.http.ContentType
 import jakarta.inject.Inject
@@ -17,9 +20,12 @@ import jandaira.accounts.checkPasswordResetCode
 import jandaira.accounts.closeSession
 import jandaira.accounts.confirmEmail
 import jandaira.accounts.createAccount
+import jandaira.accounts.createAdministrator
+import jandaira.accounts.listAccounts
 import jandaira.accounts.newEmail
 import jandaira.accounts.newNetwork
 import jandaira.accounts.readEmailConfirmation
+import jandaira.accounts.readSession
 import jandaira.accounts.requestConfirmationEmail
 import jandaira.accounts.requestPasswordResetCode
 import jandaira.accounts.signIn
@@ -28,11 +34,20 @@ import jandaira.logWhile
 import org.eclipse.microprofile.config.ConfigProvider
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.testcontainers.DockerClientFactory
 import org.testcontainers.utility.LogUtils
+import java.net.Socket
+import java.net.URI
+import java.net.URLEncoder
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.net.http.HttpTimeoutException
 import java.time.Duration
+import java.util.UUID
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 import java.util.logging.Logger
@@ -245,6 +260,91 @@ class AccountsLogTest {
         // Um e-mail recusado pela regra única sairia aqui, em "Key (email)=(...)".
         val databaseLog = databaseLog()
         listOf(email, "accounts_email_key").forEach { assertFalse(databaseLog.contains(it), databaseLog) }
+    }
+
+    @Test
+    fun `the log never shows what was searched, not even when the request or the database fails`() {
+        val token = createAdministrator(accounts)
+        val person = "buscada-${UUID.randomUUID()}"
+        val email = "$person@exemplo.com"
+
+        val log = logWhile {
+            listAccounts(token, "search" to email).then().statusCode(200)
+            listAccounts(token, "search" to email, "page" to "abc").then().statusCode(400)
+            listAccounts(token, "search" to "$email\u0000").then().statusCode(400)
+            listAccounts(null, "search" to email).then().statusCode(401)
+            sendUnreadableAddress("/api/v1/accounts?search=$email%zz", token)
+            withoutTheSearchFunction {
+                listAccounts(token, "search" to email).then().statusCode(500)
+            }
+            withTheDatabaseStopped {
+                assertNotEquals(200, searchForAWhile(token, email))
+            }
+            listAccounts(token, "search" to email).then().statusCode(200)
+            Logger.getLogger("jandaira.test").info("fim do teste")
+        }
+
+        assertTrue(log.contains("fim do teste"), "o teste não estava lendo o log")
+        assertTrue(log.contains("Falha inesperada ao atender um pedido"), "nenhuma falha chegou ao log")
+        assertFalse(log.contains(person), log)
+        val databaseLog = databaseLog()
+        assertTrue(databaseLog.contains("common.search_text"), "a falha da busca não chegou ao log do banco")
+        assertFalse(databaseLog.contains(person), databaseLog)
+    }
+
+    /** Um "%" solto, que nenhum cliente HTTP aceita enviar. Importa só o que o servidor escreve no log. */
+    private fun sendUnreadableAddress(address: String, token: String) = Socket("127.0.0.1", RestAssured.port).use {
+        val request = "GET $address HTTP/1.1\r\nHost: localhost\r\nCookie: $SESSION_COOKIE=$token\r\nConnection: close\r\n\r\n"
+        it.getOutputStream().write(request.toByteArray())
+        val answer = it.getInputStream().readAllBytes().decodeToString()
+        assertTrue(answer.startsWith("HTTP/1.1 4") || answer.startsWith("HTTP/1.1 5"), answer)
+    }
+
+    /** Sem a função da busca, a própria consulta da lista falha no banco, que escreve o erro no log dele. */
+    private fun withoutTheSearchFunction(action: () -> Unit) {
+        accounts.executeAsTheApi("ALTER FUNCTION common.search_text(text) RENAME TO search_text_away")
+        try {
+            action()
+        } finally {
+            accounts.executeAsTheApi("ALTER FUNCTION common.search_text_away(text) RENAME TO search_text")
+        }
+    }
+
+    /** Derruba as conexões abertas e congela o banco: ele não atende mais ninguém, até ser religado. */
+    private fun withTheDatabaseStopped(action: () -> Unit) {
+        val docker = DockerClientFactory.instance().client()
+        val container = ConfigProvider.getConfig().getValue(DATABASE_CONTAINER, String::class.java)
+        dropConnections()
+        docker.pauseContainerCmd(container).exec()
+        try {
+            action()
+        } finally {
+            docker.unpauseContainerCmd(container).exec()
+            // Com um código qualquer, a API precisa ler a sessão no banco para responder.
+            eventually("o banco voltar") { readSession("inventado").takeIf { it.statusCode == 204 } }
+        }
+    }
+
+    private fun dropConnections() {
+        val sql = "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = 'jandaira_app'"
+        val docker = DockerClientFactory.instance().client()
+        val container = ConfigProvider.getConfig().getValue(DATABASE_CONTAINER, String::class.java)
+        val command = docker.execCreateCmd(container).withCmd("psql", "-U", "postgres", "-d", "jandaira", "-c", sql).exec()
+        docker.execStartCmd(command.id).exec(ResultCallback.Adapter<Frame>()).awaitCompletion()
+    }
+
+    /** Devolve nulo se a resposta não chega a tempo: uma conexão aberta no último instante fica presa no banco parado. */
+    private fun searchForAWhile(token: String, text: String): Int? {
+        val address = URI("http://127.0.0.1:${RestAssured.port}/api/v1/accounts?search=${URLEncoder.encode(text, Charsets.UTF_8)}")
+        val request = HttpRequest.newBuilder(address).header("Cookie", "$SESSION_COOKIE=$token")
+            .timeout(Duration.ofSeconds(15)).build()
+        return HttpClient.newHttpClient().use {
+            try {
+                it.send(request, HttpResponse.BodyHandlers.ofString()).statusCode()
+            } catch (_: HttpTimeoutException) {
+                null
+            }
+        }
     }
 
     private fun databaseLog(): String = containerLog(DATABASE_CONTAINER)

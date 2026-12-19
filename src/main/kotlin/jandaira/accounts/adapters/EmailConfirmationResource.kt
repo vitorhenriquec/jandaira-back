@@ -162,10 +162,6 @@ class EmailConfirmationResource(
 
     private fun accepted(): Response = Response.accepted().header(HttpHeaders.CACHE_CONTROL, "no-store").build()
 
-    private fun noSession(): Response = Problem(
-        Response.Status.UNAUTHORIZED.statusCode, "Nenhuma conta aberta", "Entre de novo para continuar.",
-    ).toResponse()
-
     private fun alreadyConfirmed(): Response = Problem(
         Response.Status.CONFLICT.statusCode, "E-mail já confirmado", "O e-mail desta conta já está confirmado.",
     ).toResponse()

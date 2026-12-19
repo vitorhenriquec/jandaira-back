@@ -30,6 +30,10 @@ class AccountEntity(
     /** O nome de um `Role`, ou nulo para a conta sem papel. */
     @Column(name = "role")
     var role: String? = null
+
+    /** Quem grava é o banco, pelo DEFAULT da coluna. Aqui só serve para ordenar a lista de usuários. */
+    @Column(name = "created_at", insertable = false, updatable = false)
+    var createdAt: Instant? = null
 }
 
 @ApplicationScoped
