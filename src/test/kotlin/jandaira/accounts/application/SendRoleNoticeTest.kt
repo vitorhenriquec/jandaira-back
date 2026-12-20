@@ -45,6 +45,15 @@ class SendRoleNoticeTest {
     }
 
     @Test
+    fun `E01-REQ-39 tells which role was given, and nothing to who only loses one`() {
+        sendRoleNotice.execute(record(null, Role.ADMINISTRATOR))
+        sendRoleNotice.execute(record(Role.ADMINISTRATOR, Role.REVIEWER))
+        sendRoleNotice.execute(record(Role.REVIEWER, null))
+
+        assertEquals(listOf(Role.ADMINISTRATOR, Role.REVIEWER), mailer.roles)
+    }
+
+    @Test
     fun `a failed sending marks nothing, and the next attempt sends`() {
         val given = record(null, Role.REVIEWER)
         mailer.beforeSending = { throw IOException("servidor de e-mail fora do ar") }
@@ -85,10 +94,12 @@ private class InMemoryRoleNotices : RoleNotices {
 /** Guarda os endereços das mensagens aceitas. [beforeSending] simula um envio que falha. */
 private class RecordingRoleNoticeMailer : RoleNoticeMailer {
     val sent = mutableListOf<String>()
+    val roles = mutableListOf<Role>()
     var beforeSending: () -> Unit = {}
 
-    override fun sendReviewerGranted(recipient: AccountContact) {
+    override fun sendRoleGranted(recipient: AccountContact, role: Role) {
         beforeSending()
         sent += recipient.email
+        roles += role
     }
 }

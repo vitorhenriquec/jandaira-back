@@ -188,6 +188,34 @@ class AccountsDatabase(private val dataSource: DataSource) {
         }
     }
 
+    /** Deixa só estas contas com o papel de Administrador: o banco é o mesmo para todos os testes. */
+    fun keepOnlyAdministrators(vararg emails: String) {
+        executeAsTheApi("UPDATE accounts.accounts SET role = NULL WHERE role = 'ADMINISTRATOR'")
+        emails.forEach { changeRole(it, "ADMINISTRATOR") }
+    }
+
+    fun administrators() =
+        query("SELECT email FROM accounts.accounts WHERE role = 'ADMINISTRATOR'") { it.getString(1) }.toSet()
+
+    /** Troca o papel em uma transação que só termina depois de [action], como outro pedido ainda em andamento. */
+    fun <T> changeRoleWhile(email: String, role: String?, action: () -> T): T = dataSource.connection.use { connection ->
+        connection.autoCommit = false
+        connection.prepareStatement("UPDATE accounts.accounts SET role = ? WHERE email = ?").use {
+            it.setString(1, role)
+            it.setString(2, email)
+            check(it.executeUpdate() == 1) { "nenhuma conta com este e-mail" }
+        }
+        try {
+            action()
+        } finally {
+            connection.commit()
+            connection.autoCommit = true
+        }
+    }
+
+    /** Todo o histórico de papéis, como texto. */
+    fun roleHistory() = query("SELECT h::text FROM accounts.role_history h") { it.getString(1) }
+
     /** Cria a conta direto na tabela, para as listas terem muitas sem calcular senhas. Devolve o identificador. */
     fun insertAccount(
         name: String,

@@ -30,7 +30,6 @@ import org.eclipse.microprofile.openapi.annotations.media.Schema
 import org.eclipse.microprofile.openapi.annotations.parameters.Parameter
 import org.eclipse.microprofile.openapi.annotations.parameters.RequestBody
 import org.eclipse.microprofile.openapi.annotations.responses.APIResponse
-import java.time.Duration
 
 @Path("/v1/session")
 class SessionResource(
@@ -109,21 +108,13 @@ class SessionResource(
         when (result) {
             is SignInResult.Opened -> result.openedSession.toResponse()
             SignInResult.Refused -> refused()
-            is SignInResult.MustWait -> mustWait(result.remaining)
+            is SignInResult.MustWait -> tooManyPasswords(result.remaining)
         }
 
     private fun refused(): Response = Problem(
         Response.Status.UNAUTHORIZED.statusCode, "Não foi possível entrar",
         "O e-mail ou a senha não confere. Confira os dois e envie de novo.",
     ).toResponse()
-
-    private fun mustWait(remaining: Duration): Response = tooManyRequests(
-        Problem(
-            Response.Status.TOO_MANY_REQUESTS.statusCode, "Muitas tentativas",
-            "Foram muitas tentativas. Espere os segundos indicados em Retry-After e tente de novo.",
-        ),
-        remaining,
-    )
 
     @DELETE
     @Operation(operationId = "closeSession", summary = "Fecha a conta neste navegador e apaga o cookie da sessão.")

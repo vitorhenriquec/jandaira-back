@@ -32,6 +32,7 @@ import jandaira.accounts.requestConfirmationEmail
 import jandaira.accounts.requestPasswordResetCode
 import jandaira.accounts.sendRoleChange
 import jandaira.accounts.signIn
+import jandaira.events.EventsDatabase
 import jandaira.eventually
 import jandaira.logWhile
 import org.eclipse.microprofile.config.ConfigProvider
@@ -60,6 +61,9 @@ import java.util.logging.Logger
 class AccountsLogTest {
     @Inject
     lateinit var accounts: AccountsDatabase
+
+    @Inject
+    lateinit var events: EventsDatabase
 
     @Inject
     lateinit var clock: ManualClock
@@ -333,6 +337,33 @@ class AccountsLogTest {
             assertFalse(log.contains(it), log)
             assertFalse(databaseLog.contains(it), databaseLog)
         }
+    }
+
+    @Test
+    fun `the password that confirms a change of role stays out of the log, the history and the events`() {
+        val wrong = "Errada#82kt"
+        val network = newNetwork()
+        val token = createAdministrator(accounts)
+        val account = accounts.insertAccount("Ana", newEmail(), emailConfirmedAt = clock.instant())
+
+        val log = logWhile {
+            val broken = """{"role":"ADMINISTRATOR","lastRoleChange":null,"password":"$wrong"}"""
+            changeRole(token, account, "ADMINISTRATOR", null, wrong, network).then().statusCode(422)
+            sendRoleChange(token, account, broken.dropLast(1), network).then().statusCode(400)
+            sendRoleChange(token, account, broken.replace("\"$wrong\"", "[\"$wrong\"]"), network).then().statusCode(400)
+            changeRole(token, account, "ADMINISTRATOR", null, VALID_PASSWORD, network).then().statusCode(200)
+            accounts.executeAsTheApi("ALTER TABLE accounts.role_history ADD CONSTRAINT refuse_all CHECK (false) NOT VALID")
+            try {
+                val last = readAccountRole(token, account).path<String>("lastRoleChange")
+                changeRole(token, account, null, last, VALID_PASSWORD, network).then().statusCode(500)
+            } finally {
+                accounts.executeAsTheApi("ALTER TABLE accounts.role_history DROP CONSTRAINT refuse_all")
+            }
+        }
+
+        assertTrue(log.contains("Falha inesperada ao atender um pedido"), "nenhuma falha chegou ao log")
+        val everything = listOf(log, databaseLog()) + accounts.roleHistory() + events.everything()
+        listOf(wrong, VALID_PASSWORD).forEach { password -> everything.forEach { assertFalse(it.contains(password), it) } }
     }
 
     /** Um "%" solto, que nenhum cliente HTTP aceita enviar. Importa só o que o servidor escreve no log. */

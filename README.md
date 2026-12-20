@@ -73,7 +73,7 @@ O worker sorteia o código na hora do envio. O banco guarda só o HMAC dele, lig
 
 ### Primeiro administrador
 
-O papel de Administrador nasce de um comando no servidor. Ele roda no serviço `grant-administrator`, com a mesma imagem e os mesmos segredos da API, mas sem o worker e com 256 MB. A conta precisa existir e ter o e-mail confirmado:
+O papel de Administrador nasce de um comando no servidor. Os seguintes são dados por quem já administra, pela tela (veja [Papel de uma conta](#papel-de-uma-conta)). Ele roda no serviço `grant-administrator`, com a mesma imagem e os mesmos segredos da API, mas sem o worker e com 256 MB. A conta precisa existir e ter o e-mail confirmado:
 
 ```sh
 docker compose run --rm -T grant-administrator <e-mail>
@@ -112,20 +112,32 @@ A busca e a ordem por nome usam `common.search_text(text)`, no PostgreSQL, com a
 
 **O termo buscado não vai a nenhum log**, porque pode ser nome ou e-mail de alguém: nem o da API, nem o do PostgreSQL, nem o do Caddy, e também quando o pedido falha. `AccountsLogTest` confere os dois primeiros, e `scripts/verificar.sh` de `jandaira-infra`, o do Caddy. Nunca ponha o endereço completo do pedido em uma mensagem de log.
 
-### Papel de Revisor
+### Papel de uma conta
 
 Os dois pedidos são só do administrador, com as mesmas recusas da lista: 401 sem conta aberta e 404 sem o papel, antes de olhar o resto.
 
 | Pedido | O que faz |
 | --- | --- |
-| `GET /api/v1/accounts/{id}` | Traz nome, e-mail, papel, se o e-mail foi confirmado e `lastRoleChange`, a última mudança de papel, ou nulo |
-| `PUT /api/v1/accounts/{id}/role` | Recebe `role`, que é `"REVIEWER"` ou `null`, e o `lastRoleChange` lido. Responde com a conta já mudada |
+| `GET /api/v1/accounts/{id}` | Traz nome, e-mail, papel, se o e-mail foi confirmado, `lastRoleChange`, a última mudança de papel, ou nulo, e `onlyAdministrator`, verdadeiro se ninguém mais tem o papel de Administrador |
+| `PUT /api/v1/accounts/{id}/role` | Recebe `role`, que é `"REVIEWER"`, `"ADMINISTRATOR"` ou `null`, o `lastRoleChange` lido e, quando a mudança dá ou retira o papel de Administrador, `password`, a senha de quem pede. Responde com a conta já mudada |
 
-Os dois campos são obrigatórios: só o `null` escrito vale como "sem papel" ou "nunca mudou". Campo ausente ou valor não previsto, como o papel de Administrador, é 400. Conta inexistente ou de administrador é 404, e conta sem e-mail confirmado não ganha papel: 422.
+`role` e `lastRoleChange` são obrigatórios: só o `null` escrito vale como "sem papel" ou "nunca mudou". Campo ausente ou valor não previsto é 400, sem repetir o valor. Conta inexistente é 404.
 
-Se o papel mudou depois de `lastRoleChange`, a resposta é 409, e nada muda. Repetir o mesmo pedido dá a mesma resposta, sem mudar de novo. Desfazer é outro `PUT`, com o papel de antes.
+| Recusa | Quando |
+| --- | --- |
+| 409 | O papel mudou depois de `lastRoleChange`. Vem antes da senha, que nem é conferida |
+| 422, `password` com `REQUIRED` ou `WRONG` | A senha de quem pede falta ou não confere |
+| 422, `role` com `LAST_ADMINISTRATOR` | A conta é a única com o papel de Administrador |
+| 422, sem `errors` | A conta não confirmou o e-mail, então não ganha papel |
+| 429, com `Retry-After` | Muitas senhas erradas. Vale também para a senha certa |
 
-O papel, a linha em `accounts.role_history`, com a conta do administrador, e o evento do e-mail valem juntos, ou nenhum. Quem troca um papel trava a conta já na leitura (`Accounts.lock`), também no comando do primeiro administrador. O worker avisa por e-mail quem ganhou o papel, uma vez, e anota em `accounts.role_notices`. Se o papel mudou de novo antes de a mensagem sair, ela não sai. Quem só perde o papel não recebe e-mail.
+Em todas elas nada muda, e a sessão continua aberta. Repetir o mesmo pedido dá a mesma resposta, sem mudar de novo. Desfazer, na tela, só existe entre sem papel e Revisor, e é outro `PUT`, com o papel de antes.
+
+**A senha se confere em um lugar só**, `CountPasswordCheck`, para "Entrar" e para esta tela: os erros das duas somam nas mesmas contagens, por e-mail e por rede. `ConfirmPassword` grava o erro em uma transação própria, antes da mudança, para ele contar mesmo que nada mude. A senha vai só no corpo do pedido e não aparece em log, histórico, evento nem resposta.
+
+O papel, a linha em `accounts.role_history`, com a conta do administrador, e o evento do e-mail valem juntos, ou nenhum. Quem troca um papel trava a conta já na leitura (`Accounts.lock`), também no comando do primeiro administrador. Quando o papel de Administrador está na mudança, uma consulta só trava a conta e todas as de administrador, em ordem (`Accounts.lockWithAdministrators`): assim, dois administradores que saem ao mesmo tempo nunca deixam a Jandaira sem nenhum.
+
+O worker avisa por e-mail quem ganhou um papel, de Revisor ou de Administrador, uma vez, e anota em `accounts.role_notices`. Se o papel mudou de novo antes de a mensagem sair, ela não sai. Quem fica sem papel não recebe e-mail, e o comando do primeiro administrador também não envia nenhum.
 
 ### Memória e o que fica fora do MVP
 

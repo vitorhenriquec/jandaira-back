@@ -4,11 +4,13 @@ import jandaira.accounts.application.AccountRoleResult.AccountNotFound
 import jandaira.accounts.application.AccountRoleResult.Found
 import jandaira.accounts.application.AccountRoleResult.NoSession
 import jandaira.accounts.application.AccountRoleResult.NotAdministrator
+import jandaira.accounts.domain.AccountId
 import jandaira.accounts.domain.Role
 import jandaira.accounts.domain.SessionToken
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.util.UUID
 
@@ -38,10 +40,21 @@ class ReadAccountRoleTest {
     }
 
     @Test
-    fun `an administrator, an unknown account and an unreadable identifier are not found`() {
+    fun `an administrator also opens, and says if no one else has the role`() {
+        assertTrue(readOnlyAdministrator(screen.vitor))
+
         val rita = screen.account("rita@exemplo.com", role = Role.ADMINISTRATOR)
 
-        listOf("${rita.value}", "${UUID.randomUUID()}", "abc", "").forEach {
+        listOf(rita, screen.vitor).forEach { assertFalse(readOnlyAdministrator(it)) }
+        assertFalse(readOnlyAdministrator(screen.account("ana@exemplo.com")))
+    }
+
+    private fun readOnlyAdministrator(account: AccountId) =
+        (screen.read("${account.value}") as Found).account.isOnlyAdministrator
+
+    @Test
+    fun `an unknown account and an unreadable identifier are not found`() {
+        listOf("${UUID.randomUUID()}", "abc", "").forEach {
             assertEquals(AccountNotFound, screen.read(it), it)
         }
     }

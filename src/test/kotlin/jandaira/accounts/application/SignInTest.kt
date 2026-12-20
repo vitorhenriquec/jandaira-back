@@ -24,7 +24,7 @@ class SignInTest {
         accounts, passwordHasher, openSession, InMemoryAccountEvents(), InMemoryConfirmationRequests(), clock,
     )
     private val readSignInWait = ReadSignInWait(failedSignIns, clock)
-    private val concludeSignIn = ConcludeSignIn(readSignInWait, failedSignIns, openSession, clock)
+    private val concludeSignIn = ConcludeSignIn(CountPasswordCheck(readSignInWait, failedSignIns, clock), openSession)
     private val signIn = SignIn(accounts, passwordHasher, readSignInWait, concludeSignIn)
 
     @BeforeEach

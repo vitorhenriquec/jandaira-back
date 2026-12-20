@@ -8,7 +8,7 @@ import jandaira.ServicesTestResource
 import jandaira.accounts.AccountsDatabase
 import jandaira.accounts.ManualClock
 import jandaira.accounts.application.AccountRoleResult
-import jandaira.accounts.application.ChangeReviewerRole
+import jandaira.accounts.application.ChangeAccountRole
 import jandaira.accounts.application.GrantAdministratorResult.AccountNotFound
 import jandaira.accounts.application.GrantAdministratorResult.AlreadyAdministrator
 import jandaira.accounts.application.GrantAdministratorResult.EmailNotConfirmed
@@ -17,6 +17,7 @@ import jandaira.accounts.application.GrantFirstAdministrator
 import jandaira.accounts.createAccount
 import jandaira.accounts.createAdministrator
 import jandaira.accounts.createConfirmedAccount
+import jandaira.accounts.domain.ClientNetwork
 import jandaira.accounts.domain.RequestedRoleText
 import jandaira.accounts.domain.SessionToken
 import jandaira.accounts.domain.WrittenValue
@@ -43,7 +44,7 @@ class GrantFirstAdministratorDatabaseTest {
     lateinit var grantFirstAdministrator: GrantFirstAdministrator
 
     @Inject
-    lateinit var changeReviewerRole: ChangeReviewerRole
+    lateinit var changeAccountRole: ChangeAccountRole
 
     @Inject
     lateinit var accounts: AccountsDatabase
@@ -98,10 +99,12 @@ class GrantFirstAdministratorDatabaseTest {
         val administrator = SessionToken(createAdministrator(accounts))
         val text = RequestedRoleText(accounts.accountIdOf(email), WrittenValue("REVIEWER"), WrittenValue(null))
 
+        val network = ClientNetwork(byteArrayOf(10, 0, 0, 1))
+
         val result = Executors.newSingleThreadExecutor().use { pool ->
             // A troca pela tela segura a conta até o comando estar esperando por ela.
             QuarkusTransaction.requiringNew().call {
-                assertTrue(changeReviewerRole.execute(administrator, text) is AccountRoleResult.Found)
+                assertTrue(changeAccountRole.execute(administrator, text, network) is AccountRoleResult.Found)
                 val command = pool.submit(Callable { grantFirstAdministrator.execute(email) })
                 eventually("o comando esperar a conta") { accounts.countWaitingForALock().takeIf { it > 0 } }
                 command
