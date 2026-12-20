@@ -7,7 +7,6 @@ import jandaira.accounts.application.AccountRoleResult.NoSession
 import jandaira.accounts.application.AccountRoleResult.NotAdministrator
 import jandaira.accounts.domain.AccountId
 import jandaira.accounts.domain.AccountRole
-import jandaira.accounts.domain.Role
 import jandaira.accounts.domain.SessionToken
 
 /** Lê uma conta para a tela "Mudar papel", só para o administrador (AD-16). */
@@ -25,7 +24,6 @@ class ReadAccountRole(
         // Ao contrário, a tela mostraria o papel velho com a mudança nova, e a troca passaria.
         val lastChange = roleHistory.latestOf(id, 1).firstOrNull()?.id
         val account = accounts.read(id) ?: return AccountNotFound
-        val isOnly = account.role == Role.ADMINISTRATOR && accounts.countAdministrators() == 1L
-        return Found(AccountRole(account, account.role, lastChange, isOnly))
+        return Found(AccountRole(account, account.role, lastChange, accounts.isOnlyAdministrator(account.role)))
     }
 }

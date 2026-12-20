@@ -325,7 +325,9 @@ class ChangeAdministratorRoleApiTest {
             readSession(session).then().statusCode(200).body("administrator", equalTo(false))
                 .body("reviewer", equalTo(role == REVIEWER))
             changeRole(session, id, role, null, VALID_PASSWORD, school).then().statusCode(404)
-            assertEquals(1, accounts.roleHistoryOf(own).size)
+            val line = accounts.roleHistoryOf(own).single()
+            // Só quem ganhou o papel de Revisor é avisado.
+            assertEquals(if (role == REVIEWER) 1 else 0, events.eventsAbout(UUID.fromString(line.id)).size)
         }
     }
 

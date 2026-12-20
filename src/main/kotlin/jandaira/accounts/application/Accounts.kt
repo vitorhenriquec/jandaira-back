@@ -43,6 +43,9 @@ interface Accounts {
 
     fun countAdministrators(): Long
 
+    /** Se a conta que tem este papel é a única de administrador. */
+    fun isOnlyAdministrator(role: Role?): Boolean = role == Role.ADMINISTRATOR && countAdministrators() == 1L
+
     /** Troca o papel de uma conta já travada. Nulo é sem papel. */
     fun changeRole(account: AccountId, to: Role?)
 }

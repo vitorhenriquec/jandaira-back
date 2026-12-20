@@ -66,10 +66,8 @@ class ConcludeRoleChange(
         return found(account, requested.role, record(account, requested.role, author))
     }
 
-    private fun found(account: Account, role: Role?, lastChange: UUID?): AccountRoleResult {
-        val isOnly = role == ADMINISTRATOR && accounts.countAdministrators() == 1L
-        return Found(AccountRole(account, role, lastChange, isOnly))
-    }
+    private fun found(account: Account, role: Role?, lastChange: UUID?): AccountRoleResult =
+        Found(AccountRole(account, role, lastChange, accounts.isOnlyAdministrator(role)))
 
     private fun record(account: Account, role: Role?, author: AccountId): UUID {
         accounts.changeRole(account.id, role)
