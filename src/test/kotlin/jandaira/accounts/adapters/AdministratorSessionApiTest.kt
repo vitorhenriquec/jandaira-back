@@ -33,8 +33,8 @@ class AdministratorSessionApiTest {
 
         grantFirstAdministrator.execute(email)
 
-        readSession(token).then().statusCode(200).body("administrator", equalTo(true))
-        signIn(email).then().statusCode(201).body("administrator", equalTo(true))
+        readSession(token).then().statusCode(200).body("administrator", equalTo(true)).body("reviewer", equalTo(false))
+        signIn(email).then().statusCode(201).body("administrator", equalTo(true)).body("reviewer", equalTo(false))
     }
 
     @Test
@@ -42,7 +42,7 @@ class AdministratorSessionApiTest {
         val email = newEmail()
 
         val token = createAccount(email = email).then().statusCode(201).body("administrator", equalTo(false))
-            .extract().cookie(SESSION_COOKIE)
+            .body("reviewer", equalTo(false)).extract().cookie(SESSION_COOKIE)
 
         readSession(token).then().statusCode(200).body("administrator", equalTo(false))
         signIn(email).then().statusCode(201).body("administrator", equalTo(false))

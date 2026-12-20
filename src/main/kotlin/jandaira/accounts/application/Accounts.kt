@@ -23,9 +23,17 @@ interface Accounts {
 
     fun changePassword(account: AccountId, passwordHash: PasswordHash)
 
+    /** A conta inteira, sem travar. Devolve nulo se ela não existe. */
+    fun read(account: AccountId): Account?
+
     /**
-     * Troca o papel da conta só se ele ainda é [from], e diz se trocou. De dois pedidos ao mesmo tempo, só um
-     * troca: o outro encontra o papel já trocado.
+     * Lê a conta e a trava até o fim da transação. Quem troca um papel lê sempre por aqui: de dois pedidos ao mesmo
+     * tempo, o segundo espera e já encontra a conta como o primeiro a deixou. Devolve nulo se ela não existe.
      */
-    fun changeRole(account: AccountId, from: Role?, to: Role): Boolean
+    fun lock(account: AccountId): Account?
+
+    fun lock(email: Email): Account?
+
+    /** Troca o papel de uma conta já travada por [lock]. Nulo é sem papel. */
+    fun changeRole(account: AccountId, to: Role?)
 }

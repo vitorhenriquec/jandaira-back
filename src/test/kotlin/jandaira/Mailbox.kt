@@ -53,6 +53,9 @@ class Mailbox {
     /** Todas as mensagens para [email], da mais velha para a mais nova. */
     fun all(email: String): List<MailboxMessage> = search(email).reversed().map { MailboxMessage(get("/api/v1/message/$it")) }
 
+    /** As mensagens para [email] com este assunto: a conta criada pela API também recebe a de confirmação. */
+    fun allWith(subject: String, email: String): List<MailboxMessage> = all(email).filter { it.subject == subject }
+
     fun refuseRecipients(refuse: Boolean) {
         val probability = if (refuse) 100 else 0
         send(HttpRequest.newBuilder(URI("$address/api/v1/chaos")).header("Content-Type", "application/json")

@@ -16,4 +16,7 @@ interface AccountEvents {
      * na outbox quem tem conta (AD-31).
      */
     fun passwordResetRequested(request: UUID)
+
+    /** O administrador [author] deu um papel. O evento leva só a linha do histórico, [change], que diz qual e a quem. */
+    fun roleGranted(change: UUID, author: AccountId)
 }

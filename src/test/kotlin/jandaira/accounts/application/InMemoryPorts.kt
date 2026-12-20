@@ -9,6 +9,7 @@ import jandaira.accounts.domain.Password
 import jandaira.accounts.domain.PasswordAttempt
 import jandaira.accounts.domain.PasswordHash
 import jandaira.accounts.domain.PersonName
+import jandaira.accounts.domain.RecordedRoleChange
 import jandaira.accounts.domain.Role
 import jandaira.accounts.domain.RoleChange
 import jandaira.accounts.domain.Session
@@ -26,8 +27,8 @@ class InMemoryAccounts : Accounts {
     /** O papel de cada conta que tem um. */
     val roles = mutableMapOf<AccountId, Role>()
 
-    /** Roda logo antes de cada troca de papel, como outro pedido que chega no meio. */
-    var beforeChangingRole: () -> Unit = {}
+    /** Roda logo antes de cada trava, como outro pedido que termina enquanto este espera. */
+    var beforeLocking: () -> Unit = {}
 
     override fun add(name: PersonName, email: Email, passwordHash: PasswordHash): AccountId? {
         if (email.value in byEmail) return null
@@ -36,13 +37,27 @@ class InMemoryAccounts : Accounts {
         }
     }
 
-    override fun findByEmail(email: Email): Account? =
-        byEmail[email.value]?.let {
-            Account(it.id, it.name, it.email, it.passwordHash, it.id in emailConfirmedAt, roles[it.id])
-        }
+    override fun findByEmail(email: Email): Account? = byEmail[email.value]?.let(::asNow)
+
+    private fun asNow(stored: Account) = stored.run {
+        Account(id, name, email, passwordHash, id in emailConfirmedAt, roles[id])
+    }
 
     override fun find(account: AccountId): AccountContact? =
         byEmail.entries.firstOrNull { it.value.id == account }?.let { AccountContact(it.value.name, it.key) }
+
+    override fun read(account: AccountId): Account? =
+        byEmail.entries.firstOrNull { it.value.id == account }?.let { asNow(it.value) }
+
+    override fun lock(account: AccountId): Account? {
+        beforeLocking()
+        return read(account)
+    }
+
+    override fun lock(email: Email): Account? {
+        beforeLocking()
+        return findByEmail(email)
+    }
 
     override fun confirmEmail(account: AccountId, confirmedAt: Instant) {
         emailConfirmedAt.putIfAbsent(account, confirmedAt)
@@ -53,20 +68,26 @@ class InMemoryAccounts : Accounts {
         byEmail[email] = Account(stored.id, stored.name, stored.email, passwordHash, stored.isEmailConfirmed, stored.role)
     }
 
-    override fun changeRole(account: AccountId, from: Role?, to: Role): Boolean {
-        beforeChangingRole()
-        if (roles[account] != from) return false
-        roles[account] = to
-        return true
+    override fun changeRole(account: AccountId, to: Role?) {
+        if (to == null) roles.remove(account) else roles[account] = to
     }
 }
 
 class InMemoryRoleHistory : RoleHistory {
-    val changes = mutableListOf<RoleChange>()
+    /** Da mais velha para a mais nova. */
+    val recorded = mutableListOf<RecordedRoleChange>()
+    val changes get() = recorded.map { it.change }
 
-    override fun add(change: RoleChange) {
-        changes += change
+    override fun add(change: RoleChange): UUID {
+        val id = requestAt(recorded.size + 1L)
+        recorded += RecordedRoleChange(id, change)
+        return id
     }
+
+    override fun find(change: UUID) = recorded.firstOrNull { it.id == change }
+
+    override fun latestOf(account: AccountId, count: Int) =
+        recorded.filter { it.change.account == account }.reversed().take(count)
 }
 
 class InMemoryAccountEvents : AccountEvents {
@@ -79,6 +100,13 @@ class InMemoryAccountEvents : AccountEvents {
 
     override fun passwordResetRequested(request: UUID) {
         passwordResetsRequested += request
+    }
+
+    /** A linha do histórico e o administrador de cada papel dado. */
+    val rolesGranted = mutableListOf<Pair<UUID, AccountId>>()
+
+    override fun roleGranted(change: UUID, author: AccountId) {
+        rolesGranted += change to author
     }
 }
 
@@ -99,6 +127,12 @@ class InMemorySessions : Sessions {
     override fun closeAllOf(account: AccountId) {
         open.values.removeIf { it == account }
     }
+}
+
+/** Um navegador só com uma conta aberta, a de [session]. */
+class OneSession(private val token: SessionToken, private val session: Session) : Sessions by InMemorySessions() {
+    override fun find(tokenHash: SessionTokenHash): Session? =
+        session.takeIf { String(tokenHash.bytes) == token.value }
 }
 
 /** O resumo é a própria senha ao contrário; o que importa aqui é contar os cálculos. */

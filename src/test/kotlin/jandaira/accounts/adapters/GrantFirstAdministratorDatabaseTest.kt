@@ -1,19 +1,27 @@
 package jandaira.accounts.adapters
 
+import io.quarkus.narayana.jta.QuarkusTransaction
 import io.quarkus.test.common.WithTestResource
 import io.quarkus.test.junit.QuarkusTest
 import jakarta.inject.Inject
 import jandaira.ServicesTestResource
 import jandaira.accounts.AccountsDatabase
 import jandaira.accounts.ManualClock
+import jandaira.accounts.application.AccountRoleResult
+import jandaira.accounts.application.ChangeReviewerRole
 import jandaira.accounts.application.GrantAdministratorResult.AccountNotFound
 import jandaira.accounts.application.GrantAdministratorResult.AlreadyAdministrator
 import jandaira.accounts.application.GrantAdministratorResult.EmailNotConfirmed
 import jandaira.accounts.application.GrantAdministratorResult.Granted
 import jandaira.accounts.application.GrantFirstAdministrator
 import jandaira.accounts.createAccount
+import jandaira.accounts.createAdministrator
 import jandaira.accounts.createConfirmedAccount
+import jandaira.accounts.domain.RequestedRoleText
+import jandaira.accounts.domain.SessionToken
+import jandaira.accounts.domain.WrittenValue
 import jandaira.accounts.newEmail
+import jandaira.eventually
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
@@ -33,6 +41,9 @@ private const val FOREIGN_KEY_VIOLATION = "23503"
 class GrantFirstAdministratorDatabaseTest {
     @Inject
     lateinit var grantFirstAdministrator: GrantFirstAdministrator
+
+    @Inject
+    lateinit var changeReviewerRole: ChangeReviewerRole
 
     @Inject
     lateinit var accounts: AccountsDatabase
@@ -78,6 +89,30 @@ class GrantFirstAdministratorDatabaseTest {
 
         assertEquals(setOf(Granted, AlreadyAdministrator), results.toSet())
         assertEquals(1, accounts.roleHistoryOf(email).size)
+    }
+
+    @Test
+    fun `a command that waits for the screen still gives the role, and the history keeps both changes`() {
+        val email = newEmail()
+        createConfirmedAccount(accounts, email)
+        val administrator = SessionToken(createAdministrator(accounts))
+        val text = RequestedRoleText(accounts.accountIdOf(email), WrittenValue("REVIEWER"), WrittenValue(null))
+
+        val result = Executors.newSingleThreadExecutor().use { pool ->
+            // A troca pela tela segura a conta até o comando estar esperando por ela.
+            QuarkusTransaction.requiringNew().call {
+                assertTrue(changeReviewerRole.execute(administrator, text) is AccountRoleResult.Found)
+                val command = pool.submit(Callable { grantFirstAdministrator.execute(email) })
+                eventually("o comando esperar a conta") { accounts.countWaitingForALock().takeIf { it > 0 } }
+                command
+            }.get()
+        }
+
+        assertEquals(Granted, result)
+        assertEquals("ADMINISTRATOR", accounts.roleOf(email))
+        val history = accounts.roleHistoryOf(email)
+        assertEquals(listOf(null to "REVIEWER", "REVIEWER" to "ADMINISTRATOR"), history.map { it.roleBefore to it.roleAfter })
+        assertEquals(listOf(null, "grant-administrator"), history.map { it.changedBySystem })
     }
 
     @Test

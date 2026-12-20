@@ -9,6 +9,7 @@ import java.util.UUID
 /** Tipo do evento: o módulo e o que aconteceu. */
 const val CONFIRMATION_REQUESTED = "accounts.confirmation-requested"
 const val PASSWORD_RESET_REQUESTED = "accounts.password-reset-requested"
+const val ROLE_GRANTED = "accounts.role-granted"
 
 @ApplicationScoped
 class OutboxAccountEvents(private val outbox: Outbox) : AccountEvents {
@@ -18,4 +19,7 @@ class OutboxAccountEvents(private val outbox: Outbox) : AccountEvents {
     // Quem pede é o próprio pedido: a coluna não aceita nulo, e a conta diria quem tem conta.
     override fun passwordResetRequested(request: UUID) =
         outbox.record(PASSWORD_RESET_REQUESTED, itemId = request, actorId = request)
+
+    override fun roleGranted(change: UUID, author: AccountId) =
+        outbox.record(ROLE_GRANTED, itemId = change, actorId = author.value)
 }

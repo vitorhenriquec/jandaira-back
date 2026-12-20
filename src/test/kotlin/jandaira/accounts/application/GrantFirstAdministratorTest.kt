@@ -11,6 +11,7 @@ import jandaira.accounts.domain.Email
 import jandaira.accounts.domain.PasswordHash
 import jandaira.accounts.domain.PersonName
 import jandaira.accounts.domain.Role
+import jandaira.accounts.domain.RoleChangeAuthor
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -36,7 +37,7 @@ class GrantFirstAdministratorTest {
         assertNull(change.before)
         assertEquals(Role.ADMINISTRATOR, change.after)
         assertEquals(clock.instant(), change.changedAt)
-        assertEquals("grant-administrator", change.systemAuthor)
+        assertEquals(RoleChangeAuthor.System("grant-administrator"), change.author)
     }
 
     @Test
@@ -52,11 +53,22 @@ class GrantFirstAdministratorTest {
     @Test
     fun `another command that gave the role in the meantime leaves one line in the history`() {
         val ana = confirmedAccount("ana@exemplo.com")
-        accounts.beforeChangingRole = { accounts.roles[ana] = Role.ADMINISTRATOR }
+        accounts.beforeLocking = { accounts.roles[ana] = Role.ADMINISTRATOR }
 
         assertEquals(AlreadyAdministrator, grantFirstAdministrator.execute("ana@exemplo.com"))
 
         assertTrue(roleHistory.changes.isEmpty())
+    }
+
+    @Test
+    fun `a role given by the screen in the meantime is the one before in the history`() {
+        val ana = confirmedAccount("ana@exemplo.com")
+        accounts.beforeLocking = { accounts.roles[ana] = Role.REVIEWER }
+
+        assertEquals(Granted, grantFirstAdministrator.execute("ana@exemplo.com"))
+
+        assertEquals(Role.ADMINISTRATOR, accounts.roles[ana])
+        assertEquals(Role.REVIEWER, roleHistory.changes.single().before)
     }
 
     @Test

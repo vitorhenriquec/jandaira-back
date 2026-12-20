@@ -16,6 +16,7 @@ import jandaira.accounts.ManualClock
 import jandaira.accounts.SESSION_COOKIE
 import jandaira.accounts.VALID_PASSWORD
 import jandaira.accounts.changePasswordByCode
+import jandaira.accounts.changeRole
 import jandaira.accounts.checkPasswordResetCode
 import jandaira.accounts.closeSession
 import jandaira.accounts.confirmEmail
@@ -24,10 +25,12 @@ import jandaira.accounts.createAdministrator
 import jandaira.accounts.listAccounts
 import jandaira.accounts.newEmail
 import jandaira.accounts.newNetwork
+import jandaira.accounts.readAccountRole
 import jandaira.accounts.readEmailConfirmation
 import jandaira.accounts.readSession
 import jandaira.accounts.requestConfirmationEmail
 import jandaira.accounts.requestPasswordResetCode
+import jandaira.accounts.sendRoleChange
 import jandaira.accounts.signIn
 import jandaira.eventually
 import jandaira.logWhile
@@ -290,6 +293,46 @@ class AccountsLogTest {
         val databaseLog = databaseLog()
         assertTrue(databaseLog.contains("common.search_text"), "a falha da busca não chegou ao log do banco")
         assertFalse(databaseLog.contains(person), databaseLog)
+    }
+
+    @Test
+    fun `the log never shows name nor e-mail while a role is read, given, refused and told`() {
+        val mailbox = Mailbox()
+        val name = "Ana Nome Que Não Vai Para o Log"
+        val email = newEmail()
+        val unconfirmed = newEmail()
+        val token = createAdministrator(accounts)
+        val account = accounts.insertAccount(name, email, emailConfirmedAt = clock.instant())
+        val other = accounts.insertAccount(name, unconfirmed)
+
+        val log = logWhile {
+            readAccountRole(token, account).then().statusCode(200)
+            changeRole(token, other, "REVIEWER", null).then().statusCode(422)
+            sendRoleChange(token, account, """{"role":"$email","lastRoleChange":null}""").then().statusCode(400)
+            sendRoleChange(token, account, """{"role":"$email""").then().statusCode(400)
+            readAccountRole(token, email).then().statusCode(404)
+            // Uma recusa do servidor de e-mail, cuja mensagem traz o endereço.
+            mailbox.refuseRecipients(true)
+            try {
+                changeRole(token, account, "REVIEWER", null).then().statusCode(200)
+                Thread.sleep(2_500)
+            } finally {
+                mailbox.refuseRecipients(false)
+            }
+            eventually("chegar o aviso") { mailbox.allWith(REVIEWER_GRANTED_SUBJECT, email).firstOrNull() }
+            changeRole(token, account, null, null).then().statusCode(409)
+            Logger.getLogger("jandaira.test").info("fim do teste")
+        }
+
+        assertTrue(log.contains("fim do teste"), "o teste não estava lendo o log")
+        assertTrue(log.contains("accounts.role-granted não foi tratado"), "a recusa não chegou ao log")
+        val lowerCaseLog = log.lowercase()
+        listOf("select ", "insert into", "update ", "delete from").forEach { assertFalse(lowerCaseLog.contains(it), log) }
+        val databaseLog = databaseLog()
+        listOf(name, email, unconfirmed).forEach {
+            assertFalse(log.contains(it), log)
+            assertFalse(databaseLog.contains(it), databaseLog)
+        }
     }
 
     /** Um "%" solto, que nenhum cliente HTTP aceita enviar. Importa só o que o servidor escreve no log. */

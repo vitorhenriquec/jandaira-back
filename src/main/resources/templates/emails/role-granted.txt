@@ -1,0 +1,5 @@
+Olá, {name}.
+
+Sua conta recebeu o papel de Revisor. Você já pode dar parecer em aulas de que não participa. A mudança já vale.
+
+Iniciativa independente, sem vínculo com o governo.

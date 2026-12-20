@@ -7,6 +7,7 @@ import io.restassured.response.Response
 import io.restassured.specification.RequestSpecification
 import jandaira.Mailbox
 import jandaira.eventually
+import tools.jackson.databind.ObjectMapper
 import java.net.InetAddress
 import java.net.URI
 import java.net.http.HttpClient
@@ -129,6 +130,24 @@ fun listAccounts(token: String? = null, vararg parameters: Pair<String, Any>): R
     val request = given().queryParams(parameters.toMap())
     if (token != null) request.cookie(SESSION_COOKIE, token)
     return request.get("/api/v1/accounts")
+}
+
+/** Lê uma conta, como a tela "Mudar papel" faz ao abrir. */
+fun readAccountRole(token: String?, account: String): Response {
+    val request = given()
+    if (token != null) request.cookie(SESSION_COOKIE, token)
+    return request.get("/api/v1/accounts/{id}", account)
+}
+
+/** Troca o papel, como a tela "Mudar papel" e "Desfazer" fazem. [lastRoleChange] é a última mudança que a tela viu. */
+fun changeRole(token: String?, account: String, role: String?, lastRoleChange: String?): Response =
+    sendRoleChange(token, account, ObjectMapper().writeValueAsString(mapOf("role" to role, "lastRoleChange" to lastRoleChange)))
+
+/** Envia à troca de papel o corpo [json], como ele é. */
+fun sendRoleChange(token: String?, account: String, json: String): Response {
+    val request = given().header("X-Jandaira-Request", "1").contentType(ContentType.JSON).body(json)
+    if (token != null) request.cookie(SESSION_COOKIE, token)
+    return request.put("/api/v1/accounts/{id}/role", account)
 }
 
 /** Cria uma conta com o papel de Administrador e devolve o código da sessão dela. */
