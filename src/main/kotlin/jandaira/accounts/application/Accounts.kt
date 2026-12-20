@@ -34,6 +34,15 @@ interface Accounts {
 
     fun lock(email: Email): Account?
 
-    /** Troca o papel de uma conta já travada por [lock]. Nulo é sem papel. */
+    /**
+     * Trava a conta e todas as de administrador até o fim da transação, em uma consulta só e sempre na mesma ordem:
+     * dois pedidos não tiram os dois últimos administradores, nem esperam um pelo outro. A conta vem na lista mesmo sem
+     * o papel, e falta se não existe.
+     */
+    fun lockWithAdministrators(account: AccountId): List<Account>
+
+    fun countAdministrators(): Long
+
+    /** Troca o papel de uma conta já travada. Nulo é sem papel. */
     fun changeRole(account: AccountId, to: Role?)
 }

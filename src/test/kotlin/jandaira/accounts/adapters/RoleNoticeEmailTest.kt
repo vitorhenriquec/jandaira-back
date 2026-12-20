@@ -7,6 +7,7 @@ import jandaira.Mailbox
 import jandaira.ServicesTestResource
 import jandaira.accounts.AccountsDatabase
 import jandaira.accounts.ManualClock
+import jandaira.accounts.VALID_PASSWORD
 import jandaira.accounts.changeRole
 import jandaira.accounts.createAdministrator
 import jandaira.accounts.newEmail
@@ -67,6 +68,30 @@ class RoleNoticeEmailTest {
     }
 
     @Test
+    fun `E01-REQ-39 who becomes administrator receives the text of that role, and losing it sends nothing`() {
+        val change = giveRole("ADMINISTRATOR")
+
+        val message = eventually("chegar o aviso") { mailbox.allWith(ADMINISTRATOR_GRANTED_SUBJECT, email).firstOrNull() }
+        waitUntilHandled(change)
+
+        assertEquals("Você agora é Administrador na Jandaira", message.subject)
+        listOf(
+            "Sua conta recebeu o papel de Administrador.",
+            "Você já pode abrir a Administração. Nessa conta, você não escreve aulas.",
+            "A mudança já vale.",
+            "Iniciativa independente, sem vínculo com o governo.",
+        ).forEach {
+            assertTrue(message.text.contains(it), "texto puro sem \"$it\": ${message.text}")
+            assertTrue(message.html.contains(it), "HTML sem \"$it\": ${message.html}")
+        }
+        assertFalse((message.text + message.html).contains("Revisor"), message.text)
+
+        changeRole(administrator, account, null, "$change", VALID_PASSWORD).then().statusCode(200)
+        Thread.sleep(2_500)
+        assertEquals(1, mailbox.count(email))
+    }
+
+    @Test
     fun `the same event again, from the handler or from the outbox, sends no other message`() {
         val change = giveRole()
         waitUntilHandled(change)
@@ -107,8 +132,10 @@ class RoleNoticeEmailTest {
         assertEquals(1, notices().size)
     }
 
-    private fun giveRole(): UUID =
-        UUID.fromString(changeRole(administrator, account, "REVIEWER", null).then().statusCode(200).extract().path("lastRoleChange"))
+    private fun giveRole(role: String = "REVIEWER"): UUID {
+        val given = changeRole(administrator, account, role, null, VALID_PASSWORD).then().statusCode(200)
+        return UUID.fromString(given.extract().path("lastRoleChange"))
+    }
 
     private fun notices() = mailbox.allWith(REVIEWER_GRANTED_SUBJECT, email)
 

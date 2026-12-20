@@ -59,6 +59,13 @@ class InMemoryAccounts : Accounts {
         return findByEmail(email)
     }
 
+    override fun lockWithAdministrators(account: AccountId): List<Account> {
+        beforeLocking()
+        return byEmail.values.map(::asNow).filter { it.role == Role.ADMINISTRATOR || it.id == account }.sortedBy { it.id.value }
+    }
+
+    override fun countAdministrators() = roles.values.count { it == Role.ADMINISTRATOR }.toLong()
+
     override fun confirmEmail(account: AccountId, confirmedAt: Instant) {
         emailConfirmedAt.putIfAbsent(account, confirmedAt)
     }

@@ -22,6 +22,9 @@ class OutboxRow(
 class EventsDatabase(private val dataSource: DataSource) {
     fun countEvents() = query("SELECT count(*) FROM events.outbox") { it.getInt(1) }.single()
 
+    /** Toda a outbox, como texto. */
+    fun everything() = query("SELECT o::text FROM events.outbox o") { it.getString(1) }
+
     /** Os eventos da conta do e-mail, do mais velho para o mais novo. */
     fun eventsOf(email: String): List<OutboxRow> = query(
         """

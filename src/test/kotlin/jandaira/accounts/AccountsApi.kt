@@ -139,13 +139,27 @@ fun readAccountRole(token: String?, account: String): Response {
     return request.get("/api/v1/accounts/{id}", account)
 }
 
-/** Troca o papel, como a tela "Mudar papel" e "Desfazer" fazem. [lastRoleChange] é a última mudança que a tela viu. */
-fun changeRole(token: String?, account: String, role: String?, lastRoleChange: String?): Response =
-    sendRoleChange(token, account, ObjectMapper().writeValueAsString(mapOf("role" to role, "lastRoleChange" to lastRoleChange)))
+/**
+ * Troca o papel, como a tela "Mudar papel" e "Desfazer" fazem. [lastRoleChange] é a última mudança que a tela viu. Sem
+ * [password], o campo nem vai.
+ */
+fun changeRole(
+    token: String?,
+    account: String,
+    role: String?,
+    lastRoleChange: String?,
+    password: String? = null,
+    address: String? = null,
+): Response {
+    val fields = mapOf("role" to role, "lastRoleChange" to lastRoleChange)
+    val body = if (password == null) fields else fields + ("password" to password)
+    return sendRoleChange(token, account, ObjectMapper().writeValueAsString(body), address)
+}
 
-/** Envia à troca de papel o corpo [json], como ele é. */
-fun sendRoleChange(token: String?, account: String, json: String): Response {
+/** Envia à troca de papel o corpo [json], como ele é. [address] é o que o Caddy escreveria. */
+fun sendRoleChange(token: String?, account: String, json: String, address: String? = null): Response {
     val request = given().header("X-Jandaira-Request", "1").contentType(ContentType.JSON).body(json)
+    if (address != null) request.header("X-Forwarded-For", address)
     if (token != null) request.cookie(SESSION_COOKIE, token)
     return request.put("/api/v1/accounts/{id}/role", account)
 }

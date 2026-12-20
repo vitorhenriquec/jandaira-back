@@ -4,8 +4,12 @@ import jandaira.accounts.application.AccountRoleResult.AccountNotFound
 import jandaira.accounts.application.AccountRoleResult.AlreadyChanged
 import jandaira.accounts.application.AccountRoleResult.EmailNotConfirmed
 import jandaira.accounts.application.AccountRoleResult.Found
+import jandaira.accounts.application.AccountRoleResult.LastAdministrator
+import jandaira.accounts.application.AccountRoleResult.MustWait
 import jandaira.accounts.application.AccountRoleResult.NoSession
 import jandaira.accounts.application.AccountRoleResult.NotAdministrator
+import jandaira.accounts.application.AccountRoleResult.PasswordMissing
+import jandaira.accounts.application.AccountRoleResult.PasswordWrong
 import jandaira.accounts.application.AccountRoleResult.UnknownValue
 import jandaira.accounts.domain.AccountId
 import jandaira.accounts.domain.RequestedRoleText
@@ -17,12 +21,13 @@ import jandaira.accounts.domain.RoleChangeAuthor
 import jandaira.accounts.domain.SessionToken
 import jandaira.accounts.domain.WrittenValue
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.time.Duration
 import java.util.UUID
 
-class ChangeReviewerRoleTest {
+class ChangeAccountRoleTest {
     private val screen = RoleScreenFixture()
     private val ana = screen.account("ana@exemplo.com")
 
@@ -109,14 +114,132 @@ class ChangeReviewerRoleTest {
     }
 
     @Test
-    fun `the role of administrator is neither given nor taken`() {
+    fun `E01-REQ-35 with the right password, each change with the role of administrator swaps one role for another`() {
+        var last: UUID? = null
+        listOf(ADMINISTRATOR, REVIEWER, ADMINISTRATOR, null).forEach { role ->
+            val result = screen.change(ana, role, last, password = RIGHT_PASSWORD) as Found
+            last = checkNotNull(result.account.lastRoleChange)
+            assertEquals(role to role, result.account.role to screen.accounts.roles[ana])
+        }
+
+        val expected = listOf(
+            null to ADMINISTRATOR, ADMINISTRATOR to REVIEWER, REVIEWER to ADMINISTRATOR, ADMINISTRATOR to null,
+        )
+        assertEquals(expected, steps())
+        assertEquals(3, screen.events.rolesGranted.size)
+    }
+
+    @Test
+    fun `without the password, nothing changes and no failure counts, also during the wait`() {
+        val rita = screen.account("rita@exemplo.com", role = ADMINISTRATOR)
+        val askWithoutPassword = {
+            listOf(null, "").forEach {
+                assertEquals(PasswordMissing, screen.change(ana, ADMINISTRATOR, null, password = it))
+                listOf(null, REVIEWER).forEach { role ->
+                    assertEquals(PasswordMissing, screen.change(rita, role, null, password = it))
+                }
+            }
+        }
+
+        assertNothingChanges(askWithoutPassword)
+        assertEquals(0, screen.failedSignIns.size)
+        failFiveTimes()
+        assertNothingChanges(askWithoutPassword)
+        assertEquals(5, screen.failedSignIns.size)
+    }
+
+    @Test
+    fun `five wrong passwords count, and then even the right one must wait, without being calculated`() {
+        assertNothingChanges {
+            failFiveTimes()
+            val calculated = screen.passwordHasher.count
+            val refused = screen.change(ana, ADMINISTRATOR, null, password = RIGHT_PASSWORD) as MustWait
+            assertEquals(Duration.ofMinutes(15), refused.remaining)
+            assertEquals(calculated, screen.passwordHasher.count)
+        }
+        assertEquals(5, screen.failedSignIns.size)
+    }
+
+    @Test
+    fun `the right password forgets the failures, even when the change is refused`() {
+        val davi = screen.account("davi@exemplo.com", isConfirmed = false)
+        repeat(4) { assertEquals(PasswordWrong, screen.change(ana, ADMINISTRATOR, null, password = WRONG_PASSWORD)) }
+
+        assertNothingChanges {
+            assertEquals(EmailNotConfirmed, screen.change(davi, ADMINISTRATOR, null, password = RIGHT_PASSWORD))
+        }
+
+        assertEquals(0, screen.failedSignIns.latestOf("vitor@exemplo.com", screen.network, 5).size)
+    }
+
+    @Test
+    fun `the role of reviewer ignores the password, also during the wait`() {
+        failFiveTimes()
+
+        val given = lastChangeOf(screen.change(ana, REVIEWER, null, password = WRONG_PASSWORD))
+        assertTrue(screen.change(ana, null, given) is Found)
+
+        assertEquals(5, screen.failedSignIns.size)
+    }
+
+    @Test
+    fun `E01-REQ-28 the only administrator does not lose the role, and the second one can leave`() {
+        assertNothingChanges {
+            listOf(null, REVIEWER).forEach {
+                assertEquals(LastAdministrator, screen.change(screen.vitor, it, null, password = RIGHT_PASSWORD))
+            }
+        }
+        val rita = screen.change(ana, ADMINISTRATOR, null, password = RIGHT_PASSWORD) as Found
+        assertFalse(rita.account.isOnlyAdministrator)
+
+        assertEquals(null, (screen.change(screen.vitor, null, null, password = RIGHT_PASSWORD) as Found).account.role)
+
+        assertEquals(mapOf(ana to ADMINISTRATOR), screen.accounts.roles.toMap())
+    }
+
+    @Test
+    fun `a change seen too long ago is refused before the password, and counts no failure`() {
         val rita = screen.account("rita@exemplo.com", role = ADMINISTRATOR)
 
         assertNothingChanges {
-            assertEquals(UnknownValue, send(ana, WrittenValue("ADMINISTRATOR"), WrittenValue(null)))
-            listOf(null, REVIEWER).forEach { assertEquals(AccountNotFound, screen.change(rita, it, null)) }
-            assertEquals(AlreadyChanged, screen.change(rita, null, UUID.randomUUID()))
+            listOf(null, WRONG_PASSWORD, RIGHT_PASSWORD).forEach {
+                assertEquals(AlreadyChanged, screen.change(rita, null, UUID.randomUUID(), password = it))
+                assertEquals(AlreadyChanged, screen.change(ana, ADMINISTRATOR, UUID.randomUUID(), password = it))
+            }
         }
+
+        assertEquals(0, screen.failedSignIns.size + screen.passwordHasher.count)
+    }
+
+    @Test
+    fun `the same request with the role of administrator again asks for the password, and changes once`() {
+        val first = lastChangeOf(screen.change(ana, ADMINISTRATOR, null, password = RIGHT_PASSWORD))
+
+        assertNothingChanges {
+            assertEquals(first, lastChangeOf(screen.change(ana, ADMINISTRATOR, null, password = RIGHT_PASSWORD)))
+            assertEquals(PasswordWrong, screen.change(ana, ADMINISTRATOR, null, password = WRONG_PASSWORD))
+        }
+    }
+
+    @Test
+    fun `who loses the role while the change waits for the lock changes nothing`() {
+        val rita = screen.account("rita@exemplo.com", role = ADMINISTRATOR)
+        beforeTheLock { screen.change(screen.vitor, null, null, by = rita, password = RIGHT_PASSWORD) }
+
+        assertEquals(NotAdministrator, screen.change(rita, null, null, password = RIGHT_PASSWORD))
+
+        assertEquals(mapOf(rita to ADMINISTRATOR), screen.accounts.roles.toMap())
+        assertEquals(1, screen.roleHistory.changes.size)
+    }
+
+    @Test
+    fun `an account that becomes administrator before the lock is not changed without the password`() {
+        beforeTheLock { screen.change(ana, ADMINISTRATOR, null, password = RIGHT_PASSWORD) }
+
+        assertEquals(AlreadyChanged, screen.change(ana, REVIEWER, null))
+
+        assertEquals(ADMINISTRATOR, screen.accounts.roles[ana])
+        assertEquals(1, screen.roleHistory.changes.size)
     }
 
     @Test
@@ -134,24 +257,25 @@ class ChangeReviewerRoleTest {
     @Test
     fun `refuses who cannot change it before looking at the request`() {
         val good = RequestedRoleText("${ana.value}", WrittenValue("REVIEWER"), WrittenValue(null))
-        val unreadable = RequestedRoleText("abc", null, null)
+        val withPassword = RequestedRoleText(
+            "${ana.value}", WrittenValue("ADMINISTRATOR"), WrittenValue(null), WrittenValue(WRONG_PASSWORD),
+        )
+        val unreadable = RequestedRoleText("abc", null, null, null)
 
         assertNothingChanges {
-            listOf(good, unreadable).forEach { text ->
+            listOf(good, withPassword, unreadable).forEach { text ->
                 assertEquals(NoSession, screen.send(text, token = null))
                 assertEquals(NoSession, screen.send(text, token = SessionToken("outra")))
                 listOf(null, REVIEWER).forEach { assertEquals(NotAdministrator, screen.send(text, role = it)) }
                 assertEquals(NotAdministrator, screen.send(text, by = ana, role = REVIEWER))
             }
         }
+        assertEquals(0, screen.failedSignIns.size)
     }
 
     @Test
     fun `a change that ends while this one waits for the account is the one that counts`() {
-        screen.accounts.beforeLocking = {
-            screen.accounts.beforeLocking = {}
-            screen.change(ana, REVIEWER, null, by = another)
-        }
+        beforeTheLock { screen.change(ana, REVIEWER, null, by = another) }
 
         assertEquals(AlreadyChanged, screen.change(ana, REVIEWER, null))
 
@@ -159,6 +283,17 @@ class ChangeReviewerRoleTest {
     }
 
     private val another = AccountId(UUID.randomUUID())
+
+    /** Outro pedido termina enquanto o próximo espera a trava. */
+    private fun beforeTheLock(action: () -> Unit) {
+        screen.accounts.beforeLocking = {
+            screen.accounts.beforeLocking = {}
+            action()
+        }
+    }
+
+    private fun failFiveTimes() =
+        repeat(5) { assertEquals(PasswordWrong, screen.change(ana, ADMINISTRATOR, null, password = WRONG_PASSWORD)) }
 
     private fun send(account: AccountId, role: WrittenValue?, lastChange: WrittenValue?) =
         screen.send(RequestedRoleText("${account.value}", role, lastChange))

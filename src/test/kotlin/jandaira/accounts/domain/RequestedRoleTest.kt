@@ -1,8 +1,10 @@
 package jandaira.accounts.domain
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.util.UUID
 
@@ -19,8 +21,30 @@ class RequestedRoleTest {
     }
 
     @Test
-    fun `refuses any other role, also the one of administrator`() {
-        listOf("ADMINISTRATOR", "reviewer", "AUTHOR", "", "null").forEach {
+    fun `accepts the role of administrator, and asks for the password to give it or to take it`() {
+        val given = checkNotNull(check(WrittenValue("ADMINISTRATOR"), WrittenValue(null)))
+        assertEquals(Role.ADMINISTRATOR, given.role)
+        listOf(null, Role.REVIEWER).forEach { assertTrue(given.needsPassword(it)) }
+
+        listOf("REVIEWER", null).map { checkNotNull(check(WrittenValue(it), WrittenValue(null))) }.forEach {
+            assertTrue(it.needsPassword(Role.ADMINISTRATOR))
+            listOf(null, Role.REVIEWER).forEach { current -> assertFalse(it.needsPassword(current)) }
+        }
+    }
+
+    @Test
+    fun `a missing or empty password is no password, and one that is not text refuses the request`() {
+        listOf(null, "").forEach { assertNull(checkNotNull(checkWith(WrittenValue(it))).password) }
+        assertEquals(" ", checkWith(WrittenValue(" "))?.password)
+        assertNull(checkWith(null))
+    }
+
+    private fun checkWith(password: WrittenValue?) =
+        RequestedRole.check(RequestedRoleText("conta", WrittenValue(null), WrittenValue(null), password))
+
+    @Test
+    fun `refuses any other role`() {
+        listOf("administrator", "reviewer", "AUTHOR", "", "null").forEach {
             assertNull(check(WrittenValue(it), WrittenValue(null)), it)
         }
     }

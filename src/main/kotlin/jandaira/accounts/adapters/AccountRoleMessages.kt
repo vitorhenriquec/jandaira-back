@@ -16,7 +16,7 @@ import java.util.UUID
 class ChangeRoleRequest @JsonCreator(mode = JsonCreator.Mode.DELEGATING) constructor(
     @field:Schema(hidden = true) private val body: JsonNode,
 ) {
-    @get:Schema(required = true, enumeration = ["REVIEWER"], description = "O papel novo, ou nulo para tirar o de Revisor.")
+    @get:Schema(required = true, enumeration = ["REVIEWER", "ADMINISTRATOR"], description = "O papel novo, ou nulo para ficar sem papel.")
     val role: String? get() = read("role")?.text
 
     @get:Schema(
@@ -26,7 +26,17 @@ class ChangeRoleRequest @JsonCreator(mode = JsonCreator.Mode.DELEGATING) constru
     )
     val lastRoleChange: String? get() = read("lastRoleChange")?.text
 
-    fun toText(account: String) = RequestedRoleText(account, read("role"), read("lastRoleChange"))
+    @get:Schema(
+        required = false, nullable = true,
+        description = "A senha de quem pede. Obrigatória para dar ou retirar o papel de Administrador; nas outras " +
+            "mudanças, é ignorada.",
+    )
+    val password: String? get() = readPassword()?.text
+
+    fun toText(account: String) = RequestedRoleText(account, read("role"), read("lastRoleChange"), readPassword())
+
+    /** A senha é opcional: a que não veio vale como nula. */
+    private fun readPassword(): WrittenValue? = if (body.has("password")) read("password") else WrittenValue(null)
 
     private fun read(field: String): WrittenValue? {
         val value = body.get(field) ?: return null
@@ -50,8 +60,10 @@ class AccountRoleResponse(account: AccountRole) {
     @get:Schema(required = true)
     val email: String = account.email
 
-    // A conta de administrador não sai por aqui. Como texto, pelo mesmo motivo de ListedAccountResponse.
-    @get:Schema(required = true, enumeration = ["REVIEWER"], description = "Nulo se a conta não tem papel.")
+    // Como texto, pelo mesmo motivo de ListedAccountResponse.
+    @get:Schema(
+        required = true, enumeration = ["REVIEWER", "ADMINISTRATOR"], description = "Nulo se a conta não tem papel.",
+    )
     val role: String? = account.role?.name
 
     @get:Schema(required = true, description = "Falso até a pessoa confirmar o e-mail. Antes disso, não pode ter papel.")
@@ -63,4 +75,10 @@ class AccountRoleResponse(account: AccountRole) {
         description = "A última mudança de papel desta conta, ou nulo. A troca a manda de volta.",
     )
     val lastRoleChange: String? = account.lastRoleChange?.toString()
+
+    @get:Schema(
+        required = true,
+        description = "Verdadeiro se ninguém mais tem o papel de Administrador. Esta conta não pode perdê-lo.",
+    )
+    val onlyAdministrator: Boolean = account.isOnlyAdministrator
 }

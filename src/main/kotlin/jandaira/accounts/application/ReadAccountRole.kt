@@ -24,7 +24,8 @@ class ReadAccountRole(
         // Antes da conta: se o papel muda entre as duas leituras, a mudança vista fica velha, e a troca é recusada.
         // Ao contrário, a tela mostraria o papel velho com a mudança nova, e a troca passaria.
         val lastChange = roleHistory.latestOf(id, 1).firstOrNull()?.id
-        val account = accounts.read(id)?.takeIf { it.role != Role.ADMINISTRATOR } ?: return AccountNotFound
-        return Found(AccountRole(account, account.role, lastChange))
+        val account = accounts.read(id) ?: return AccountNotFound
+        val isOnly = account.role == Role.ADMINISTRATOR && accounts.countAdministrators() == 1L
+        return Found(AccountRole(account, account.role, lastChange, isOnly))
     }
 }

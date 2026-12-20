@@ -43,6 +43,13 @@ class PanacheAccounts(private val entities: AccountEntities) : Accounts {
 
     override fun lock(email: Email): Account? = lockWhere("email = ?1", email.value)
 
+    // Uma consulta só: em duas, uma conta recém-promovida seria travada em ordens diferentes por dois pedidos.
+    override fun lockWithAdministrators(account: AccountId): List<Account> =
+        entities.find("role = ?1 or id = ?2 order by id", Role.ADMINISTRATOR.name, account.value)
+            .withLock(LockModeType.PESSIMISTIC_WRITE).list().map(::toAccount)
+
+    override fun countAdministrators(): Long = entities.count("role = ?1", Role.ADMINISTRATOR.name)
+
     private fun lockWhere(condition: String, value: Any): Account? =
         entities.find(condition, value).withLock(LockModeType.PESSIMISTIC_WRITE).firstResult()?.let(::toAccount)
 

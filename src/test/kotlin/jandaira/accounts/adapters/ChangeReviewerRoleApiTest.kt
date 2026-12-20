@@ -59,7 +59,7 @@ class ChangeReviewerRoleApiTest {
         response.then().statusCode(200).contentType("application/json").header("Cache-Control", "no-store")
         val expected = mapOf(
             "id" to account, "name" to "Élisa Nunes", "email" to email, "role" to null, "emailConfirmed" to true,
-            "lastRoleChange" to null,
+            "lastRoleChange" to null, "onlyAdministrator" to false,
         )
         assertEquals(expected, response.jsonPath().getMap<String, Any?>(""))
         val unconfirmed = accounts.insertAccount("Davi", newEmail())
@@ -244,11 +244,14 @@ class ChangeReviewerRoleApiTest {
         val unreadable = listOf(
             "{}", "[]", "null", "\"REVIEWER\"", "5",
             """{"role":"REVIEWER"}""", """{"lastRoleChange":null}""",
-            """{"role":"ADMINISTRATOR","lastRoleChange":null}""", """{"role":"xyz","lastRoleChange":null}""",
+            """{"role":"administrator","lastRoleChange":null}""", """{"role":"xyz","lastRoleChange":null}""",
             """{"role":"","lastRoleChange":null}""", """{"role":1,"lastRoleChange":null}""",
             """{"role":["REVIEWER"],"lastRoleChange":null}""",
             """{"role":"REVIEWER","lastRoleChange":"xyz"}""", """{"role":"REVIEWER","lastRoleChange":""}""",
             """{"role":"REVIEWER","lastRoleChange":7}""",
+            """{"role":"REVIEWER","lastRoleChange":null,"password":7}""",
+            """{"role":"REVIEWER","lastRoleChange":null,"password":["xyz"]}""",
+            """{"role":"ADMINISTRATOR","lastRoleChange":null,"password":{"xyz":"xyz"}}""",
         )
 
         unreadable.forEach { body ->
@@ -274,21 +277,6 @@ class ChangeReviewerRoleApiTest {
     }
 
     @Test
-    fun `the role of administrator is neither read, given nor taken here`() {
-        val other = newEmail()
-        createAdministrator(accounts, other)
-        val id = accounts.accountIdOf(other)
-
-        assertRefused(404, readAccountRole(administrator, id))
-        listOf(REVIEWER, null).forEach { assertRefused(404, changeRole(administrator, id, it, null)) }
-        assertRefused(409, changeRole(administrator, id, null, "${UUID.randomUUID()}"))
-        assertRefused(400, changeRole(administrator, account, "ADMINISTRATOR", null))
-
-        assertEquals("ADMINISTRATOR", accounts.roleOf(other))
-        assertNull(accounts.roleOf(email))
-    }
-
-    @Test
     fun `without the CSRF header, gets a 403, and broken JSON gets a 400`() {
         given().cookie(SESSION_COOKIE, administrator).contentType(ContentType.JSON)
             .body("""{"role":"REVIEWER","lastRoleChange":null}""").put("/api/v1/accounts/$account/role")
@@ -305,10 +293,16 @@ class ChangeReviewerRoleApiTest {
         assertEquals(setOf("200", "401", "404"), (read["responses"] as Map<*, *>).keys)
         val change = contract.getMap<String, Any>("paths.'/api/v1/accounts/{id}/role'.put")
         assertEquals("changeAccountRole", change["operationId"])
-        assertEquals(setOf("200", "400", "401", "403", "404", "409", "422"), (change["responses"] as Map<*, *>).keys)
+        assertEquals(setOf("200", "400", "401", "403", "404", "409", "422", "429"), (change["responses"] as Map<*, *>).keys)
         val request = contract.getMap<String, Any>("components.schemas.ChangeRoleRequest")
-        assertEquals(setOf("role", "lastRoleChange"), (request["properties"] as Map<*, *>).keys)
+        assertEquals(setOf("role", "lastRoleChange", "password"), (request["properties"] as Map<*, *>).keys)
         assertEquals(setOf("role", "lastRoleChange"), (request["required"] as List<*>).toSet())
+        val wait = "paths.'/api/v1/accounts/{id}/role'.put.responses.'429'.headers.'Retry-After'"
+        assertEquals("integer" to true, contract.getString("$wait.schema.type") to contract.getBoolean("$wait.required"))
+        listOf("ChangeRoleRequest", "AccountRole").forEach {
+            val roles = contract.getList<String?>("components.schemas.$it.properties.role.enum").filterNotNull()
+            assertEquals(listOf(REVIEWER, "ADMINISTRATOR"), roles, it)
+        }
     }
 
     private fun changed(response: Response): String =
