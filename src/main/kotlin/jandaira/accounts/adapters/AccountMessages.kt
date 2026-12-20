@@ -50,6 +50,9 @@ class SessionResponse(session: Session) {
         description = "Verdadeiro se a conta tem o papel de Administrador. Lido do banco a cada pedido.",
     )
     val administrator: Boolean = session.isAdministrator
+
+    @get:Schema(required = true, description = "Verdadeiro se a conta tem o papel de Revisor. Lido do banco a cada pedido.")
+    val reviewer: Boolean = session.isReviewer
 }
 
 /** Não é "data class" porque o toString mostraria o código do link. */

@@ -10,5 +10,7 @@ class Session(
 ) {
     val isAdministrator get() = role == Role.ADMINISTRATOR
 
+    val isReviewer get() = role == Role.REVIEWER
+
     override fun toString() = "Session(***)"
 }

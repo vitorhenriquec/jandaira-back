@@ -18,6 +18,7 @@ class ConfirmationRow(
 
 /** Uma linha do histórico de papéis, como está no banco. */
 class RoleHistoryRow(
+    val id: String,
     val roleBefore: String?,
     val roleAfter: String?,
     val changedAt: Instant,
@@ -211,14 +212,29 @@ class AccountsDatabase(private val dataSource: DataSource) {
     /** O histórico de papéis da conta do e-mail, do mais velho para o mais novo. */
     fun roleHistoryOf(email: String) = query(
         """
-        SELECT h.role_before, h.role_after, h.changed_at, h.changed_by, h.changed_by_system
+        SELECT h.id, h.role_before, h.role_after, h.changed_at, h.changed_by, h.changed_by_system
         FROM accounts.role_history h JOIN accounts.accounts a ON a.id = h.account_id
         WHERE a.email = ? ORDER BY h.id
         """,
         email,
     ) {
-        RoleHistoryRow(it.getString(1), it.getString(2), it.getTimestamp(3).toInstant(), it.getString(4), it.getString(5))
+        RoleHistoryRow(
+            it.getString(1), it.getString(2), it.getString(3), it.getTimestamp(4).toInstant(), it.getString(5),
+            it.getString(6),
+        )
     }
+
+    /** Quando o aviso de cada mudança de papel da conta saiu, da mais velha para a mais nova. */
+    fun roleNoticesOf(email: String) = query(
+        """
+        SELECT n.sent_at FROM accounts.role_notices n JOIN accounts.role_history h ON h.id = n.role_history_id
+        JOIN accounts.accounts a ON a.id = h.account_id WHERE a.email = ? ORDER BY h.id
+        """,
+        email,
+    ) { it.getTimestamp(1).toInstant() }
+
+    /** Quantos pedidos esperam uma trava do banco agora. */
+    fun countWaitingForALock() = query("SELECT count(*) FROM pg_locks WHERE NOT granted") { it.getInt(1) }.single()
 
     /** Roda [sql] com o usuário da API, o mesmo da aplicação. */
     fun executeAsTheApi(sql: String) = dataSource.connection.use { connection ->

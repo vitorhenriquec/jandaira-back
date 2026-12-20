@@ -112,6 +112,21 @@ A busca e a ordem por nome usam `common.search_text(text)`, no PostgreSQL, com a
 
 **O termo buscado não vai a nenhum log**, porque pode ser nome ou e-mail de alguém: nem o da API, nem o do PostgreSQL, nem o do Caddy, e também quando o pedido falha. `AccountsLogTest` confere os dois primeiros, e `scripts/verificar.sh` de `jandaira-infra`, o do Caddy. Nunca ponha o endereço completo do pedido em uma mensagem de log.
 
+### Papel de Revisor
+
+Os dois pedidos são só do administrador, com as mesmas recusas da lista: 401 sem conta aberta e 404 sem o papel, antes de olhar o resto.
+
+| Pedido | O que faz |
+| --- | --- |
+| `GET /api/v1/accounts/{id}` | Traz nome, e-mail, papel, se o e-mail foi confirmado e `lastRoleChange`, a última mudança de papel, ou nulo |
+| `PUT /api/v1/accounts/{id}/role` | Recebe `role`, que é `"REVIEWER"` ou `null`, e o `lastRoleChange` lido. Responde com a conta já mudada |
+
+Os dois campos são obrigatórios: só o `null` escrito vale como "sem papel" ou "nunca mudou". Campo ausente ou valor não previsto, como o papel de Administrador, é 400. Conta inexistente ou de administrador é 404, e conta sem e-mail confirmado não ganha papel: 422.
+
+Se o papel mudou depois de `lastRoleChange`, a resposta é 409, e nada muda. Repetir o mesmo pedido dá a mesma resposta, sem mudar de novo. Desfazer é outro `PUT`, com o papel de antes.
+
+O papel, a linha em `accounts.role_history`, com a conta do administrador, e o evento do e-mail valem juntos, ou nenhum. Quem troca um papel trava a conta já na leitura (`Accounts.lock`), também no comando do primeiro administrador. O worker avisa por e-mail quem ganhou o papel, uma vez, e anota em `accounts.role_notices`. Se o papel mudou de novo antes de a mensagem sair, ela não sai. Quem só perde o papel não recebe e-mail.
+
 ### Memória e o que fica fora do MVP
 
 No MVP e no piloto, back, infra e web rodam juntos numa VPS de 2 GB de RAM, com folga: a soma dos `mem_limit` dos containers de produção dos três repositórios é no máximo 1.536 MB (AD-36). Antes de acrescentar um serviço ou aumentar um limite, confira a soma.

@@ -1,6 +1,7 @@
 package jandaira.accounts.adapters
 
 import jakarta.enterprise.context.ApplicationScoped
+import jakarta.persistence.LockModeType
 import jandaira.accounts.application.Accounts
 import jandaira.accounts.domain.Account
 import jandaira.accounts.domain.AccountContact
@@ -35,6 +36,16 @@ class PanacheAccounts(private val entities: AccountEntities) : Accounts {
     override fun find(account: AccountId): AccountContact? =
         entities.findById(account.value)?.let { AccountContact(it.name, it.email) }
 
+    override fun read(account: AccountId): Account? = entities.findById(account.value)?.let(::toAccount)
+
+    // A trava vai na própria consulta: travar depois de ler deixaria passar uma troca entre as duas.
+    override fun lock(account: AccountId): Account? = lockWhere("id = ?1", account.value)
+
+    override fun lock(email: Email): Account? = lockWhere("email = ?1", email.value)
+
+    private fun lockWhere(condition: String, value: Any): Account? =
+        entities.find(condition, value).withLock(LockModeType.PESSIMISTIC_WRITE).firstResult()?.let(::toAccount)
+
     override fun confirmEmail(account: AccountId, confirmedAt: Instant) {
         entities.update("emailConfirmedAt = ?1 where id = ?2 and emailConfirmedAt is null", confirmedAt, account.value)
     }
@@ -43,14 +54,10 @@ class PanacheAccounts(private val entities: AccountEntities) : Accounts {
         entities.update("passwordHash = ?1 where id = ?2", passwordHash.encoded, account.value)
     }
 
-    override fun changeRole(account: AccountId, from: Role?, to: Role): Boolean {
-        // Na disputa, o PostgreSQL confere a condição de novo depois da troca do outro pedido, que já não vale.
-        val changed = if (from == null) {
-            entities.update("role = ?1 where id = ?2 and role is null", to.name, account.value)
-        } else {
-            entities.update("role = ?1 where id = ?2 and role = ?3", to.name, account.value, from.name)
-        }
-        return changed == 1
+    override fun changeRole(account: AccountId, to: Role?) {
+        // O Panache não aceita parâmetro nulo.
+        if (to == null) entities.update("role = null where id = ?1", account.value)
+        else entities.update("role = ?1 where id = ?2", to.name, account.value)
     }
 
     private fun toAccount(entity: AccountEntity) = Account(

@@ -7,7 +7,6 @@ import jandaira.accounts.domain.AccountQueryText
 import jandaira.accounts.domain.Role
 import jandaira.accounts.domain.Session
 import jandaira.accounts.domain.SessionToken
-import jandaira.accounts.domain.SessionTokenHash
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Test
@@ -58,10 +57,4 @@ private class RecordingListing : AccountListing {
         queries += query
         return page
     }
-}
-
-/** Um navegador só com uma conta aberta. */
-private class OneSession(private val token: SessionToken, private val session: Session) : Sessions by InMemorySessions() {
-    override fun find(tokenHash: SessionTokenHash): Session? =
-        session.takeIf { String(tokenHash.bytes) == token.value }
 }

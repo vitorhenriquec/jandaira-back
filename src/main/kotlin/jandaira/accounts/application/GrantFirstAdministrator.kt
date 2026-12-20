@@ -11,6 +11,7 @@ import jandaira.accounts.domain.Account
 import jandaira.accounts.domain.Email
 import jandaira.accounts.domain.Role
 import jandaira.accounts.domain.RoleChange
+import jandaira.accounts.domain.RoleChangeAuthor
 import java.time.Clock
 
 /** Nome do comando no servidor. No histórico, é o autor da troca, como "Sistema" (AD-29). */
@@ -26,20 +27,19 @@ class GrantFirstAdministrator(
     /** O papel e a linha do histórico valem juntos, ou nenhum dos dois. */
     @Transactional
     fun execute(emailText: String): GrantAdministratorResult {
-        val account = findAccount(emailText) ?: return AccountNotFound
+        val account = lockAccount(emailText) ?: return AccountNotFound
         if (!account.isEmailConfirmed) return EmailNotConfirmed
         if (account.role == Role.ADMINISTRATOR) return AlreadyAdministrator
-        // Outro comando, ao mesmo tempo, já deu o papel: uma só linha no histórico.
-        if (!accounts.changeRole(account.id, account.role, Role.ADMINISTRATOR)) return AlreadyAdministrator
-        roleHistory.add(
-            RoleChange(account.id, account.role, Role.ADMINISTRATOR, clock.instant(), GRANT_ADMINISTRATOR_COMMAND),
-        )
+        accounts.changeRole(account.id, Role.ADMINISTRATOR)
+        val author = RoleChangeAuthor.System(GRANT_ADMINISTRATOR_COMMAND)
+        roleHistory.add(RoleChange(account.id, account.role, Role.ADMINISTRATOR, clock.instant(), author))
         return Granted
     }
 
-    private fun findAccount(emailText: String): Account? =
+    /** Já trava: outro comando, ou uma troca pela tela, ao mesmo tempo, termina antes, e vale o papel que deixou. */
+    private fun lockAccount(emailText: String): Account? =
         when (val email = Email.check(emailText)) {
-            is Accepted -> accounts.findByEmail(email.value)
+            is Accepted -> accounts.lock(email.value)
             else -> null
         }
 }
