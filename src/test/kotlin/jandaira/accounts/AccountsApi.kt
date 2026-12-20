@@ -123,3 +123,17 @@ fun changePasswordByCode(password: String?, permission: String?, token: String? 
     if (permission != null) request.cookie(PASSWORD_RESET_COOKIE, permission)
     return send("/api/v1/password-reset/password", mapOf("password" to password), token, request)
 }
+
+/** Pede a lista de usuários, como a tela do administrador faz. */
+fun listAccounts(token: String? = null, vararg parameters: Pair<String, Any>): Response {
+    val request = given().queryParams(parameters.toMap())
+    if (token != null) request.cookie(SESSION_COOKIE, token)
+    return request.get("/api/v1/accounts")
+}
+
+/** Cria uma conta com o papel de Administrador e devolve o código da sessão dela. */
+fun createAdministrator(accounts: AccountsDatabase, email: String = newEmail()): String {
+    val token = createAccount(name = "Vitor", email = email).cookie(SESSION_COOKIE)
+    accounts.changeRole(email, "ADMINISTRATOR")
+    return token
+}

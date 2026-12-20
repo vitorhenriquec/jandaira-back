@@ -94,6 +94,24 @@ Enquanto o comando roda, a soma dos `mem_limit` chega a 1.536 MB, o teto do AD-3
 
 Um banco local que já aplicou a antiga `V8__account_roles` (a 1.4 antes de 2026-12-17) não passa na validação do Flyway: a V8 agora é a da outbox, e o papel veio para a V9. Recrie o banco de `jandaira-infra` antes de subir a API.
 
+### Lista de usuários
+
+`GET /api/v1/accounts` é só do administrador. Sem conta aberta, responde 401; a conta sem o papel recebe 404, como se a lista não existisse, e a recusa vem antes de olhar os parâmetros.
+
+| Parâmetro | Valores | Padrão |
+|---|---|---|
+| `search` | Partes do nome ou do e-mail, até 254 caracteres. A conta precisa ter todas, sem diferença de acento ou maiúscula | Sem busca |
+| `role` | `REVIEWER` ou `ADMINISTRATOR` | Todas as contas |
+| `sort` | `NAME_ASC`, `NAME_DESC`, `NEWEST` ou `OLDEST` | `NAME_ASC` |
+| `page` | A partir de 0. Além da última, `items` vem vazio, com o `total` certo | 0 |
+| `size` | De 1 a 100 | 20 |
+
+A resposta traz `items`, com identificador, nome, e-mail, papel e se o e-mail foi confirmado, e `total`. Valor não previsto é 400, sem repetir o valor.
+
+A busca e a ordem por nome usam `common.search_text(text)`, no PostgreSQL, com a extensão `unaccent`. As próximas listas usam a mesma função (AD-3).
+
+**O termo buscado não vai a nenhum log**, porque pode ser nome ou e-mail de alguém: nem o da API, nem o do PostgreSQL, nem o do Caddy, e também quando o pedido falha. `AccountsLogTest` confere os dois primeiros, e `scripts/verificar.sh` de `jandaira-infra`, o do Caddy. Nunca ponha o endereço completo do pedido em uma mensagem de log.
+
 ### Memória e o que fica fora do MVP
 
 No MVP e no piloto, back, infra e web rodam juntos numa VPS de 2 GB de RAM, com folga: a soma dos `mem_limit` dos containers de produção dos três repositórios é no máximo 1.536 MB (AD-36). Antes de acrescentar um serviço ou aumentar um limite, confira a soma.
@@ -102,7 +120,7 @@ Quando a VPS ainda tinha 1 GB, saíram em 2026-12-17 o OpenSearch, o RustFS, o N
 
 ## Organização
 
-Cada módulo fica em `src/main/kotlin/jandaira/<módulo>` e tem o próprio esquema no PostgreSQL. O pacote `http` traz o que é comum a todos: o formato dos erros e a proteção CSRF. O pacote `worker` diz se a aplicação roda como worker. O esquema `common` guarda só o que todos os módulos compartilham, como a função `common.set_updated_at()`, que grava o carimbo `updated_at`.
+Cada módulo fica em `src/main/kotlin/jandaira/<módulo>` e tem o próprio esquema no PostgreSQL. O pacote `http` traz o que é comum a todos: o formato dos erros e a proteção CSRF. O pacote `worker` diz se a aplicação roda como worker. O esquema `common` guarda só o que todos os módulos compartilham, como as funções `common.set_updated_at()`, que grava o carimbo `updated_at`, e `common.search_text(text)`, que tira acento e maiúscula para a busca.
 
 | Módulo | É dono de |
 |---|---|
