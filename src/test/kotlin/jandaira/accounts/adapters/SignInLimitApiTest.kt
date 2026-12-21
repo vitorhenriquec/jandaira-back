@@ -16,6 +16,8 @@ import jandaira.accounts.newNetwork
 import jandaira.accounts.readSession
 import jandaira.accounts.signIn
 import jandaira.accounts.signInAroundCaddy
+import jandaira.accounts.wholeAnswer
+import jandaira.atOnce
 import org.hamcrest.CoreMatchers.equalTo
 import org.hamcrest.CoreMatchers.notNullValue
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -25,9 +27,6 @@ import java.net.InetAddress
 import java.security.MessageDigest
 import java.time.Duration
 import java.util.HexFormat
-import java.util.concurrent.Callable
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.Executors
 
 private const val WRONG_PASSWORD = "Bola#73fin"
 
@@ -225,20 +224,4 @@ class SignInLimitApiTest {
     private fun assertMustWait(seconds: Int, response: Response) {
         response.then().statusCode(429).header("Retry-After", seconds.toString())
     }
-
-    /** Todos os pedidos saem juntos, cada um na própria linha de execução. */
-    private fun <T> atOnce(count: Int, action: (Int) -> T): List<T> {
-        val start = CountDownLatch(1)
-        Executors.newFixedThreadPool(count).use { threads ->
-            val answers = List(count) { index -> threads.submit(Callable { start.await(); action(index) }) }
-            start.countDown()
-            return answers.map { it.get() }
-        }
-    }
-
-    private fun wholeAnswer(response: Response) = listOf(
-        response.statusLine,
-        response.headers.filter { it.name != "Date" }.map { "${it.name}: ${it.value}" },
-        response.body.asString(),
-    )
 }

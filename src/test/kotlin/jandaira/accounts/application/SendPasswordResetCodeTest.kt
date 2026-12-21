@@ -31,7 +31,7 @@ class SendPasswordResetCodeTest {
 
     @Test
     fun `draws the code when sending and keeps only its HMAC, bound to the e-mail`() {
-        val request = requests.add(EMAIL, ana, clock.instant())
+        val request = requests.add(EMAIL, SCHOOL_NETWORK, ana, clock.instant())
         clock.advance(Duration.ofMinutes(3))
 
         sendPasswordResetCode.execute(request)
@@ -44,7 +44,7 @@ class SendPasswordResetCodeTest {
 
     @Test
     fun `the same request delivered again sends no other message`() {
-        val request = requests.add(EMAIL, ana, clock.instant())
+        val request = requests.add(EMAIL, SCHOOL_NETWORK, ana, clock.instant())
 
         sendPasswordResetCode.execute(request)
         sendPasswordResetCode.execute(request)
@@ -54,7 +54,7 @@ class SendPasswordResetCodeTest {
 
     @Test
     fun `a request without an account is discarded without any message`() {
-        val request = requests.add("bia@exemplo.com", null, clock.instant())
+        val request = requests.add("bia@exemplo.com", SCHOOL_NETWORK, null, clock.instant())
 
         sendPasswordResetCode.execute(request)
 
@@ -65,7 +65,7 @@ class SendPasswordResetCodeTest {
 
     @Test
     fun `an account deleted after the request gets nothing`() {
-        val request = requests.add(EMAIL, AccountId(UUID.randomUUID()), clock.instant())
+        val request = requests.add(EMAIL, SCHOOL_NETWORK, AccountId(UUID.randomUUID()), clock.instant())
 
         sendPasswordResetCode.execute(request)
 
@@ -75,7 +75,7 @@ class SendPasswordResetCodeTest {
 
     @Test
     fun `a worker that comes back 15 minutes or more after the request discards it without sending`() {
-        val late = requests.add(EMAIL, ana, clock.instant())
+        val late = requests.add(EMAIL, SCHOOL_NETWORK, ana, clock.instant())
         clock.advance(Duration.ofMinutes(15))
 
         sendPasswordResetCode.execute(late)
@@ -86,7 +86,7 @@ class SendPasswordResetCodeTest {
 
     @Test
     fun `a request still sends 1 second before the 15 minutes`() {
-        val request = requests.add(EMAIL, ana, clock.instant())
+        val request = requests.add(EMAIL, SCHOOL_NETWORK, ana, clock.instant())
         clock.advance(Duration.ofMinutes(15).minusSeconds(1))
 
         sendPasswordResetCode.execute(request)
@@ -96,7 +96,7 @@ class SendPasswordResetCodeTest {
 
     @Test
     fun `a failed sending marks nothing as sent, and the next attempt sends another code`() {
-        val request = requests.add(EMAIL, ana, clock.instant())
+        val request = requests.add(EMAIL, SCHOOL_NETWORK, ana, clock.instant())
         mailer.beforeSending = { throw IOException("servidor de e-mail fora do ar") }
 
         assertThrows(IOException::class.java) { sendPasswordResetCode.execute(request) }
@@ -110,8 +110,8 @@ class SendPasswordResetCodeTest {
 
     @Test
     fun `only the last code sent is valid, and an older request does not send after it`() {
-        val older = requests.add(EMAIL, ana, clock.instant())
-        val newer = requests.add(EMAIL, ana, clock.instant())
+        val older = requests.add(EMAIL, SCHOOL_NETWORK, ana, clock.instant())
+        val newer = requests.add(EMAIL, SCHOOL_NETWORK, ana, clock.instant())
 
         sendPasswordResetCode.execute(newer)
         sendPasswordResetCode.execute(older)
@@ -123,9 +123,9 @@ class SendPasswordResetCodeTest {
 
     @Test
     fun `a newer code sent replaces the one already sent`() {
-        val first = requests.add(EMAIL, ana, clock.instant())
+        val first = requests.add(EMAIL, SCHOOL_NETWORK, ana, clock.instant())
         sendPasswordResetCode.execute(first)
-        val second = requests.add(EMAIL, ana, clock.instant())
+        val second = requests.add(EMAIL, SCHOOL_NETWORK, ana, clock.instant())
 
         sendPasswordResetCode.execute(second)
 

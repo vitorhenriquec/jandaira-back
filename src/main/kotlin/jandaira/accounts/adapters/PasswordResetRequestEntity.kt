@@ -10,11 +10,13 @@ import org.hibernate.annotations.UuidGenerator
 import java.time.Instant
 import java.util.UUID
 
-/** Linha de `accounts.password_reset_requests`. O e-mail e o código só chegam aqui como HMAC. */
+/** Linha de `accounts.password_reset_requests`. O e-mail, a rede e o código só chegam aqui como HMAC. */
 @Entity
 @Table(schema = "accounts", name = "password_reset_requests")
 class PasswordResetRequestEntity(
     @Column(name = "email_hmac") var emailHmac: ByteArray,
+    // Nula só nos pedidos gravados antes do limite por rede.
+    @Column(name = "network_hmac") var networkHmac: ByteArray?,
     @Column(name = "account_id") var accountId: UUID?,
     @Column(name = "requested_at") var requestedAt: Instant,
 ) {
@@ -43,7 +45,13 @@ class PasswordResetRequestEntity(
 
     @Column(name = "permission_expires_at")
     var permissionExpiresAt: Instant? = null
+
+    @Column(name = "failed_attempts")
+    var failedAttempts: Int = 0
 }
+
+/** Só o HMAC do e-mail, para travar antes de ler o resto da linha. */
+class EmailHmac(val emailHmac: ByteArray)
 
 @ApplicationScoped
 class PasswordResetRequestEntities : PanacheRepositoryBase<PasswordResetRequestEntity, UUID>

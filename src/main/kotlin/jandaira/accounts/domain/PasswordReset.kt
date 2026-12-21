@@ -7,8 +7,16 @@ import java.util.UUID
 /** Por quanto tempo o código de troca de senha vale, contado do envio, e a permissão, contada do código certo (AD-31). */
 val PASSWORD_RESET_VALIDITY: Duration = Duration.ofMinutes(15)
 
+/** Quantos erros o código aceita: com o quinto, ele deixa de valer, mesmo que o certo venha depois (AD-31). */
+const val MAXIMUM_CODE_FAILURES = 5
+
+private const val CODE_LENGTH = 6
+
 /** Código de 6 números da mensagem "Código para trocar sua senha". O banco conhece só o HMAC dele. */
 class ResetCode(val value: String) {
+    /** Tem os 6 caracteres. Um código vazio, incompleto ou comprido não é uma tentativa. */
+    val isComplete get() = value.length == CODE_LENGTH
+
     override fun toString() = "ResetCode(***)"
 
     companion object {
@@ -47,6 +55,7 @@ class PasswordReset(
     val replacedAt: Instant? = null,
     val usedAt: Instant? = null,
     val permissionExpiresAt: Instant? = null,
+    val failedAttempts: Int = 0,
 ) {
     /** Já saiu, foi descartado ou foi trocado por um mais novo: o worker não envia mais nada por ele. */
     val isSettled get() = sentAt != null || discardedAt != null || replacedAt != null
@@ -54,13 +63,16 @@ class PasswordReset(
     /** A mensagem não saiu em 15 minutos desde o pedido: a pessoa pede outro. */
     fun isTooLateToSend(now: Instant) = !now.isBefore(requestedAt + PASSWORD_RESET_VALIDITY)
 
-    /** O código vale: enviado, sem troca nem uso, e "agora" antes de 15 minutos desde o envio. */
+    /** Quantos erros ainda cabem antes de o código deixar de valer. */
+    val remainingAttempts get() = MAXIMUM_CODE_FAILURES - failedAttempts
+
+    /** O código vale: enviado, sem troca nem uso, com menos de 5 erros, e "agora" antes de 15 minutos desde o envio. */
     fun acceptsCode(now: Instant): Boolean {
         val sent = sentAt ?: return false
-        return isOpen() && now.isBefore(sent + PASSWORD_RESET_VALIDITY)
+        return isOpen() && remainingAttempts > 0 && now.isBefore(sent + PASSWORD_RESET_VALIDITY)
     }
 
-    /** A permissão dada pelo código certo ainda vale em [now]. */
+    /** A permissão dada pelo código certo ainda vale em [now]. Erros que vêm depois do código certo não a tiram. */
     fun permitsChange(now: Instant): Boolean {
         val deadline = permissionExpiresAt ?: return false
         return isOpen() && now.isBefore(deadline)

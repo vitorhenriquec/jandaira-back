@@ -57,6 +57,25 @@ class PasswordResetTest {
     }
 
     @Test
+    fun `a code with 6 characters is complete, spaces and dashes aside`() {
+        listOf("482913", "482 913", "abcdef").forEach { assertTrue(ResetCode.of(it).isComplete, it) }
+        listOf("", "   ", "4829", "4829-1", "4829131").forEach { assertFalse(ResetCode.of(it).isComplete, it) }
+    }
+
+    @Test
+    fun `the code accepts 4 errors, and the fifth ends it`() {
+        assertEquals(5, sent().remainingAttempts)
+        assertEquals(1, sent(failedAttempts = 4).remainingAttempts)
+        assertTrue(sent(failedAttempts = 4).acceptsCode(SENT))
+        assertFalse(sent(failedAttempts = 5).acceptsCode(SENT))
+    }
+
+    @Test
+    fun `5 errors after the right code do not take the permission back`() {
+        assertTrue(sent(permissionExpiresAt = SENT + FIFTEEN_MINUTES, failedAttempts = 5).permitsChange(SENT))
+    }
+
+    @Test
     fun `the permission is valid until its deadline, once, while the request is not replaced`() {
         val deadline = SENT + FIFTEEN_MINUTES
 
@@ -67,9 +86,13 @@ class PasswordResetTest {
         assertFalse(sent(permissionExpiresAt = deadline, replacedAt = SENT).permitsChange(SENT))
     }
 
-    private fun sent(replacedAt: Instant? = null, usedAt: Instant? = null, permissionExpiresAt: Instant? = null) =
-        PasswordReset(
-            UUID.randomUUID(), account, REQUESTED, sentAt = SENT, replacedAt = replacedAt, usedAt = usedAt,
-            permissionExpiresAt = permissionExpiresAt,
-        )
+    private fun sent(
+        replacedAt: Instant? = null,
+        usedAt: Instant? = null,
+        permissionExpiresAt: Instant? = null,
+        failedAttempts: Int = 0,
+    ) = PasswordReset(
+        UUID.randomUUID(), account, REQUESTED, sentAt = SENT, replacedAt = replacedAt, usedAt = usedAt,
+        permissionExpiresAt = permissionExpiresAt, failedAttempts = failedAttempts,
+    )
 }

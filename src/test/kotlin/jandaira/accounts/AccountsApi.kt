@@ -48,11 +48,14 @@ fun signIn(
 }
 
 /** Envia a entrada sem passar pelo Caddy: sai de outro endereço, com um X-Forwarded-For inventado. */
-fun signInAroundCaddy(email: String, password: String, inventedAddress: String): HttpResponse<String> {
-    val request = HttpRequest.newBuilder(URI("http://127.0.0.1:${RestAssured.port}/api/v1/session"))
+fun signInAroundCaddy(email: String, password: String, inventedAddress: String): HttpResponse<String> =
+    sendAroundCaddy("/api/v1/session", """{"email":"$email","password":"$password"}""", inventedAddress)
+
+private fun sendAroundCaddy(path: String, json: String, inventedAddress: String): HttpResponse<String> {
+    val request = HttpRequest.newBuilder(URI("http://127.0.0.1:${RestAssured.port}$path"))
         .header("X-Forwarded-For", inventedAddress)
         .header("X-Jandaira-Request", "1").header("Content-Type", "application/json")
-        .POST(HttpRequest.BodyPublishers.ofString("""{"email":"$email","password":"$password"}"""))
+        .POST(HttpRequest.BodyPublishers.ofString(json))
     return HttpClient.newBuilder().localAddress(InetAddress.ofLiteral("127.0.0.2")).build().use {
         it.send(request.build(), HttpResponse.BodyHandlers.ofString())
     }
@@ -110,9 +113,17 @@ fun closeSession(token: String? = null): Response {
     return request.delete("/api/v1/session")
 }
 
-/** Pede o código de troca de senha, como "Enviar o código" faz: o e-mail vai no corpo. */
-fun requestPasswordResetCode(email: String?): Response =
-    send("/api/v1/password-reset/requests", mapOf("email" to email), null)
+/**
+ * Pede o código de troca de senha, como "Enviar o código" faz: o e-mail vai no corpo. O endereço é o que o Caddy
+ * escreveria; sem um, cada pedido sai de uma rede nova, para os testes não gastarem o limite da rede uns dos outros.
+ */
+fun requestPasswordResetCode(email: String?, address: String = newNetwork()): Response = send(
+    "/api/v1/password-reset/requests", mapOf("email" to email), null, given().header("X-Forwarded-For", address),
+)
+
+/** Pede o código sem passar pelo Caddy: sai de outro endereço, com um X-Forwarded-For inventado. */
+fun requestPasswordResetCodeAroundCaddy(email: String, inventedAddress: String): HttpResponse<String> =
+    sendAroundCaddy("/api/v1/password-reset/requests", """{"email":"$email"}""", inventedAddress)
 
 /** Confere o código, como "Continuar" faz: o e-mail e o código vão no corpo. */
 fun checkPasswordResetCode(email: String?, code: String?): Response =
@@ -170,3 +181,10 @@ fun createAdministrator(accounts: AccountsDatabase, email: String = newEmail()):
     accounts.changeRole(email, "ADMINISTRATOR")
     return token
 }
+
+/** Tudo o que a resposta diz: estado, cabeçalhos, menos a data, e corpo. */
+fun wholeAnswer(response: Response) = listOf(
+    response.statusLine,
+    response.headers.filter { it.name != "Date" }.map { "${it.name}: ${it.value}" },
+    response.body.asString(),
+)

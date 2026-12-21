@@ -69,7 +69,26 @@ curl -i -b permissao.txt http://localhost:8081/api/v1/password-reset/password -H
   -H 'Content-Type: application/json' -d '{"password":"Nuvem#82kt"}'
 ```
 
-O worker sorteia o código na hora do envio. O banco guarda só o HMAC dele, ligado ao e-mail, com a chave `contas.chave-hmac-codigo`, que `jandaira-infra` cria no OpenBao. O código vale 15 minutos desde o envio, uma vez, e só o último enviado vale. Pedido sem conta, ou que o worker pega 15 minutos depois, não envia nada. O código certo dá, no cookie `__Host-jandaira-password-reset`, 15 minutos para trocar a senha. Código errado é 422; vencido, usado ou trocado, 410. Os limites de erros e de pedidos ainda não existem: até eles chegarem (história 1.25), esta função não vai para `main`.
+O worker sorteia o código na hora do envio. O banco guarda só o HMAC dele, ligado ao e-mail, com a chave `contas.chave-hmac-codigo`, que `jandaira-infra` cria no OpenBao. O código vale 15 minutos desde o envio, uma vez, e só o último enviado vale. Pedido sem conta, ou que o worker pega 15 minutos depois, não envia nada. O código certo dá, no cookie `__Host-jandaira-password-reset`, 15 minutos para trocar a senha.
+
+| Resposta ao código | Quando |
+|---|---|
+| 204 | O código vale: enviado há menos de 15 minutos, sem uso nem troca, com até 4 erros |
+| 400 | Sem espaços e traços, o código não tem 6 caracteres. Não conta como erro |
+| 422, com `remainingAttempts` | Código errado, do primeiro ao quarto erro: diz quantas tentativas restam, de 4 a 1 |
+| 410 | Do quinto erro em diante, mesmo com o código certo; código vencido, usado ou trocado; ou e-mail sem nenhum pedido |
+
+Enquanto a mensagem nova não sai, um erro conta também para o código anterior, que ainda vale. Os erros não tiram a permissão de quem já acertou o código.
+
+Os pedidos de código têm limite, igual com e sem conta. A recusa é 429, com `Retry-After` em segundos e `limit`, que diz qual limite barrou. Se mais de um barra, vale a espera maior. O pedido recusado não conta e não muda o código atual.
+
+| `limit` | Limite |
+|---|---|
+| `MINUTE` | 1 pedido por minuto para o mesmo e-mail |
+| `EMAIL` | 5 por hora ou 10 por dia para o mesmo e-mail |
+| `NETWORK` | 60 por hora na mesma rede, com qualquer e-mail |
+
+A contagem são as próprias linhas de `accounts.password_reset_requests`, com e-mail e rede só como HMAC: um pedido com menos de 24 horas não pode ser apagado. Pedir, conferir, marcar o envio e trocar a senha usam a mesma trava por e-mail, para nenhum código passar de 5 erros.
 
 ### Primeiro administrador
 
@@ -177,7 +196,7 @@ adapters  ->  application  ->  domain
 - **OOP e DDD:** a regra fica no objeto que tem os dados. A `Lesson` se publica; ninguém muda o estado dela por fora.
 - **SOLID:** um motivo para mudar por classe, interfaces pequenas e caso de uso que depende da porta, não da tecnologia.
 - **Strategy:** só quando houver duas formas reais de fazer a mesma coisa. Hoje não há nenhuma.
-- **Banco:** pelo Hibernate ORM com Panache, com as entidades só em `adapters`. O Flyway é o único dono das tabelas, e o Hibernate só confere se elas batem com as entidades. SQL nativo só onde o ORM não alcança, como a trava de `AttemptLock`, que segura as contagens das entradas erradas e dos pedidos da mensagem de confirmação.
+- **Banco:** pelo Hibernate ORM com Panache, com as entidades só em `adapters`. O Flyway é o único dono das tabelas, e o Hibernate só confere se elas batem com as entidades. SQL nativo só onde o ORM não alcança, como a trava de `AttemptLock`, que segura as contagens das entradas erradas, dos pedidos da mensagem de confirmação e dos pedidos e erros do código de troca de senha.
 - **KISS e YAGNI:** nada de classe, camada ou opção para um futuro imaginado.
 - **DRY:** não repetir uma regra de negócio. Código parecido em módulos diferentes pode continuar separado, se muda por motivos diferentes.
 

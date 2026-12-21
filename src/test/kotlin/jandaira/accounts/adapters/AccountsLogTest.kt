@@ -168,15 +168,19 @@ class AccountsLogTest {
         val newPassword = "Nuvem#82kt"
         val token = createAccount(email = email).cookie(SESSION_COOKIE)
         val codeKey = ConfigProvider.getConfig().getValue("contas.chave-hmac-codigo", String::class.java)
+        val address = newNetwork()
         var code = ""
         var permission = ""
 
         val log = logWhile {
-            requestPasswordResetCode(unknown).then().statusCode(202)
+            requestPasswordResetCode(unknown, address).then().statusCode(202)
+            requestPasswordResetCode(unknown, address).then().statusCode(429)
             requestPasswordResetCode(email.substringBefore(".com")).then().statusCode(422)
             code = steps.requestAndReceiveCode(email)
             checkPasswordResetCode(email, "000000".takeIf { it != code } ?: "111111").then().statusCode(422)
             checkPasswordResetCode(unknown, code).then().statusCode(422)
+            repeat(4) { checkPasswordResetCode(unknown, code) }
+            checkPasswordResetCode(unknown, code).then().statusCode(410)
             permission = steps.permissionOf(checkPasswordResetCode(email, code))
             changePasswordByCode("bola#73fim", permission).then().statusCode(422)
             changePasswordByCode(newPassword, permission, token).then().statusCode(204)
@@ -190,11 +194,11 @@ class AccountsLogTest {
         val lowerCaseLog = log.lowercase()
         listOf("select ", "insert into", "update ", "delete from").forEach { assertFalse(lowerCaseLog.contains(it), log) }
         val shownCode = "${code.take(3)} ${code.drop(3)}"
-        val secrets = listOf(email, unknown, code, shownCode, permission, newPassword, VALID_PASSWORD, token, codeKey)
+        val secrets = listOf(email, unknown, address, code, shownCode, permission, newPassword, VALID_PASSWORD, token, codeKey)
         secrets.forEach { assertFalse(log.contains(it), log) }
         assertEquals(1, mailbox.resetMessages(email).size)
         val databaseLog = databaseLog()
-        listOf(email, unknown, code, permission).forEach { assertFalse(databaseLog.contains(it), databaseLog) }
+        listOf(email, unknown, address, code, permission).forEach { assertFalse(databaseLog.contains(it), databaseLog) }
     }
 
     @Test
