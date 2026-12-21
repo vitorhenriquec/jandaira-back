@@ -10,12 +10,13 @@ val PASSWORD_RESET_VALIDITY: Duration = Duration.ofMinutes(15)
 /** Quantos erros o código aceita: com o quinto, ele deixa de valer, mesmo que o certo venha depois (AD-31). */
 const val MAXIMUM_CODE_FAILURES = 5
 
-private const val CODE_LENGTH = 6
+/** Quantos números o código tem. Quem o sorteia e quem o confere usam este mesmo valor. */
+const val RESET_CODE_LENGTH = 6
 
 /** Código de 6 números da mensagem "Código para trocar sua senha". O banco conhece só o HMAC dele. */
 class ResetCode(val value: String) {
     /** Tem os 6 caracteres. Um código vazio, incompleto ou comprido não é uma tentativa. */
-    val isComplete get() = value.length == CODE_LENGTH
+    val isComplete get() = value.length == RESET_CODE_LENGTH
 
     override fun toString() = "ResetCode(***)"
 
