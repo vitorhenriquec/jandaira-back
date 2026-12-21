@@ -23,6 +23,7 @@ import jandaira.accounts.readSession
 import jandaira.accounts.requestConfirmationEmail
 import jandaira.accounts.requestPasswordResetCode
 import jandaira.accounts.signIn
+import jandaira.accounts.wholeAnswer
 import jandaira.events.EventsDatabase
 import jandaira.eventually
 import org.hamcrest.CoreMatchers.equalTo
@@ -101,9 +102,10 @@ class PasswordResetApiTest {
 
     @Test
     fun `E01-REQ-41 the answer does not wait for the sending, and the medians of 20 requests differ by less than 50 ms`() {
-        val withAccount = newAccountEmail()
+        // Uma conta por pedido: a mesma só pode pedir de novo depois de 1 minuto.
+        val withAccount = List(23) { newAccountEmail() }
         repeat(3) {
-            requestPasswordResetCode(withAccount).then().statusCode(202)
+            requestPasswordResetCode(withAccount[it]).then().statusCode(202)
             requestPasswordResetCode(newEmail()).then().statusCode(202)
         }
         val timesWith = mutableListOf<Long>()
@@ -111,7 +113,7 @@ class PasswordResetApiTest {
 
         // Intercalados, para uma pausa da JVM não pesar só de um lado.
         repeat(20) {
-            timesWith += millisOf { requestPasswordResetCode(withAccount).then().statusCode(202) }
+            timesWith += millisOf { requestPasswordResetCode(withAccount[it + 3]).then().statusCode(202) }
             timesWithout += millisOf { requestPasswordResetCode(newEmail()).then().statusCode(202) }
         }
 
@@ -169,12 +171,23 @@ class PasswordResetApiTest {
             checkPasswordResetCode(email, wrong(code)),
             checkPasswordResetCode(unknown, code),
             checkPasswordResetCode(unknown, "000000"),
-            checkPasswordResetCode(newEmail(), code),
         ).forEach {
             it.then().statusCode(422).contentType("application/problem+json").body("title", equalTo("Código inválido"))
             assertNull(it.cookie(PASSWORD_RESET_COOKIE))
         }
         checkPasswordResetCode(email, code).then().statusCode(204)
+    }
+
+    @Test
+    fun `E01-REQ-41 without any request, with or without an account, there is nothing to try and nothing is recorded`() {
+        val answers = listOf(newAccountEmail(), newEmail()).map { email ->
+            checkPasswordResetCode(email, "482913").also {
+                assertGone(it)
+                assertEquals(emptyList<PasswordResetRow>(), steps.requestsOf(email))
+            }
+        }
+
+        assertEquals(wholeAnswer(answers.first()), wholeAnswer(answers.last()))
     }
 
     @Test
@@ -200,6 +213,7 @@ class PasswordResetApiTest {
     fun `E01-REQ-38 only the newest code sent is valid`() {
         val email = newAccountEmail()
         val previous = steps.requestAndReceiveCode(email)
+        clock.advance(Duration.ofMinutes(1))
         val newer = steps.requestAndReceiveCode(email, count = 2)
 
         assertGone(checkPasswordResetCode(email, previous))
@@ -293,6 +307,7 @@ class PasswordResetApiTest {
         val code = steps.requestAndReceiveCode(email)
         val permission = steps.permissionOf(checkPasswordResetCode(email, code))
         mailbox.refuseRecipients(true)
+        clock.advance(Duration.ofMinutes(1))
         requestPasswordResetCode(email).then().statusCode(202)
 
         changePasswordByCode(NEW_PASSWORD, permission).then().statusCode(204)
@@ -323,7 +338,7 @@ class PasswordResetApiTest {
     fun `the contract describes the three routes and their answers`() {
         val root = "paths.'/api/v1/password-reset"
         given().accept("application/json").get("/q/openapi").then().statusCode(200)
-            .body("$root/requests'.post.responses.keySet()", equalTo(setOf("202", "400", "403", "422")))
+            .body("$root/requests'.post.responses.keySet()", equalTo(setOf("202", "400", "403", "422", "429")))
             .body("$root/code'.post.responses.keySet()", equalTo(setOf("204", "400", "403", "410", "422")))
             .body("$root/password'.post.responses.keySet()", equalTo(setOf("204", "400", "403", "410", "422")))
             .body("$root/code'.post.requestBody.content.'application/json'", notNullValue())

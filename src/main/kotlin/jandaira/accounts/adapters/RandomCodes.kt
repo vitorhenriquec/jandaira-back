@@ -1,12 +1,12 @@
 package jandaira.accounts.adapters
 
+import jandaira.accounts.domain.RESET_CODE_LENGTH
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
 
 private const val CODE_BYTES = 32
 private const val SIX_DIGITS = 1_000_000
-private const val RESET_CODE_LENGTH = 6
 
 /**
  * Códigos de 256 bits, como o da sessão, o do link de confirmação e o da permissão de troca de senha, em Base64 que

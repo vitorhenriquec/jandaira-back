@@ -35,6 +35,8 @@ class PasswordResetRow(
     val discardedAt: Instant?,
     val replacedAt: Instant?,
     val usedAt: Instant?,
+    val failedAttempts: Int,
+    val networkHmac: ByteArray?,
 )
 
 /** Os carimbos de tempo de uma conta, como estão no banco. */
@@ -126,7 +128,7 @@ class AccountsDatabase(private val dataSource: DataSource) {
         dataSource.connection.use { connection ->
             connection.prepareStatement(
                 """
-                SELECT id, account_id, code_hmac, sent_at, discarded_at, replaced_at, used_at
+                SELECT id, account_id, code_hmac, sent_at, discarded_at, replaced_at, used_at, failed_attempts, network_hmac
                 FROM accounts.password_reset_requests WHERE email_hmac = ? ORDER BY id
                 """,
             ).use { statement ->
@@ -139,6 +141,7 @@ class AccountsDatabase(private val dataSource: DataSource) {
                                     rows.getObject(1, UUID::class.java), rows.getString(2), rows.getBytes(3),
                                     rows.getTimestamp(4)?.toInstant(), rows.getTimestamp(5)?.toInstant(),
                                     rows.getTimestamp(6)?.toInstant(), rows.getTimestamp(7)?.toInstant(),
+                                    rows.getInt(8), rows.getBytes(9),
                                 ),
                             )
                         }

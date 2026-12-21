@@ -8,6 +8,7 @@ import jandaira.ServicesTestResource
 import jandaira.accounts.AccountsDatabase
 import jandaira.accounts.ManualClock
 import jandaira.accounts.application.PasswordResetRequests
+import jandaira.accounts.application.SCHOOL_NETWORK
 import jandaira.accounts.checkPasswordResetCode
 import jandaira.accounts.createAccount
 import jandaira.accounts.domain.AccountId
@@ -106,7 +107,7 @@ class PasswordResetEmailTest {
         assertEquals(
             setOf(
                 "id", "email_hmac", "account_id", "requested_at", "code_hmac", "sent_at", "discarded_at", "replaced_at",
-                "used_at", "permission_hash", "permission_expires_at",
+                "used_at", "permission_hash", "permission_expires_at", "failed_attempts", "network_hmac",
             ),
             accounts.columnsOf("password_reset_requests"),
         )
@@ -139,7 +140,7 @@ class PasswordResetEmailTest {
         createAccount(email = email).then().statusCode(201)
         val account = AccountId(UUID.fromString(accounts.accountIdOf(email)))
         // Sem evento na outbox: só este teste entrega o pedido ao tratador, como o worker que volta depois.
-        val request = requests.add(email, account, clock.instant())
+        val request = requests.add(email, SCHOOL_NETWORK, account, clock.instant())
         clock.advance(Duration.ofMinutes(16))
 
         handler.handle(Event(UUID.randomUUID(), PASSWORD_RESET_REQUESTED, request, request))

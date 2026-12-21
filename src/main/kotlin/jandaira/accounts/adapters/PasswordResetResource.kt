@@ -1,11 +1,13 @@
 package jandaira.accounts.adapters
 
+import io.vertx.core.http.HttpServerRequest
 import jakarta.ws.rs.BadRequestException
 import jakarta.ws.rs.Consumes
 import jakarta.ws.rs.CookieParam
 import jakarta.ws.rs.POST
 import jakarta.ws.rs.Path
 import jakarta.ws.rs.Produces
+import jakarta.ws.rs.core.Context
 import jakarta.ws.rs.core.HttpHeaders
 import jakarta.ws.rs.core.MediaType
 import jakarta.ws.rs.core.Response
@@ -14,12 +16,15 @@ import jandaira.accounts.application.CheckPasswordResetCode
 import jandaira.accounts.application.PasswordChange
 import jandaira.accounts.application.RequestPasswordResetCode
 import jandaira.accounts.application.ResetCodeCheck
+import jandaira.accounts.application.ResetCodeRequestResult
 import jandaira.accounts.domain.ResetPermission
 import jandaira.http.CSRF_HEADER
 import jandaira.http.PROBLEM_JSON
 import jandaira.http.Problem
 import org.eclipse.microprofile.openapi.annotations.Operation
 import org.eclipse.microprofile.openapi.annotations.enums.ParameterIn
+import org.eclipse.microprofile.openapi.annotations.enums.SchemaType
+import org.eclipse.microprofile.openapi.annotations.headers.Header
 import org.eclipse.microprofile.openapi.annotations.media.Content
 import org.eclipse.microprofile.openapi.annotations.media.Schema
 import org.eclipse.microprofile.openapi.annotations.parameters.Parameter
@@ -67,11 +72,28 @@ class PasswordResetResource(
         responseCode = "422", description = "O e-mail está fora da regra, como no cadastro; `errors` diz por quê.",
         content = [Content(mediaType = PROBLEM_JSON, schema = Schema(implementation = Problem::class))],
     )
-    fun request(@RequestBody(required = true) request: PasswordResetCodeRequest?): Response {
-        val violations = requestPasswordResetCode.execute(bodyOf(request).email)
-        if (violations.isNotEmpty()) return refusedFields(violations)
-        return Response.accepted().header(HttpHeaders.CACHE_CONTROL, "no-store").build()
-    }
+    @APIResponse(
+        responseCode = "429",
+        description = "Pedidos demais, com ou sem conta: para o e-mail, 1 por minuto, 5 por hora e 10 por dia; para a " +
+            "rede, 60 por hora. `limit` diz qual barrou, o de espera maior. O pedido recusado não conta, e o código " +
+            "atual continua como estava.",
+        headers = [
+            Header(
+                name = HttpHeaders.RETRY_AFTER, required = true, schema = Schema(type = SchemaType.INTEGER),
+                description = "Quantos segundos faltam para poder pedir de novo.",
+            ),
+        ],
+        content = [Content(mediaType = PROBLEM_JSON, schema = Schema(implementation = TooManyResetCodesProblem::class))],
+    )
+    fun request(
+        @RequestBody(required = true) request: PasswordResetCodeRequest?,
+        @Context httpRequest: HttpServerRequest,
+    ): Response =
+        when (val result = requestPasswordResetCode.execute(bodyOf(request).email, httpRequest.clientNetwork())) {
+            ResetCodeRequestResult.Accepted -> Response.accepted().header(HttpHeaders.CACHE_CONTROL, "no-store").build()
+            is ResetCodeRequestResult.Refused -> refusedFields(result.violations)
+            is ResetCodeRequestResult.MustWait -> tooManyRequests(TooManyResetCodesProblem(result.limit), result.remaining)
+        }
 
     @POST
     @Path("/code")
@@ -87,7 +109,8 @@ class PasswordResetResource(
     )
     @APIResponse(responseCode = "204", description = "O código vale. A permissão vai no cookie, que o site não lê.")
     @APIResponse(
-        responseCode = "400", description = "O corpo do pedido não está no formato esperado.",
+        responseCode = "400",
+        description = "O corpo não está no formato esperado, ou o código não tem 6 caracteres. Não conta como erro.",
         content = [Content(mediaType = PROBLEM_JSON, schema = Schema(implementation = Problem::class))],
     )
     @APIResponse(
@@ -96,21 +119,24 @@ class PasswordResetResource(
     )
     @APIResponse(
         responseCode = "410",
-        description = "O código venceu, já trocou uma senha ou foi trocado por um mais novo. Peça outro.",
+        description = "O código venceu, já trocou uma senha, foi trocado por um mais novo ou chegou a 5 erros. É também " +
+            "a resposta ao quinto código errado e aos seguintes, e ao e-mail sem nenhum pedido. Peça outro.",
         content = [Content(mediaType = PROBLEM_JSON, schema = Schema(implementation = Problem::class))],
     )
     @APIResponse(
         responseCode = "422",
-        description = "O código não confere. É também a resposta para qualquer código de um e-mail sem conta.",
-        content = [Content(mediaType = PROBLEM_JSON, schema = Schema(implementation = Problem::class))],
+        description = "O código não confere, com ou sem conta para o e-mail. `remainingAttempts` diz quantas tentativas " +
+            "restam.",
+        content = [Content(mediaType = PROBLEM_JSON, schema = Schema(implementation = WrongResetCodeProblem::class))],
     )
     fun check(@RequestBody(required = true) request: PasswordResetCodeCheck?): Response {
         val body = bodyOf(request)
         return when (val result = checkPasswordResetCode.execute(body.email, body.code)) {
             is ResetCodeCheck.Granted -> Response.noContent().header(HttpHeaders.CACHE_CONTROL, "no-store")
                 .cookie(passwordResetCookie(result.permission)).build()
-            ResetCodeCheck.Wrong -> wrongCode()
+            is ResetCodeCheck.Wrong -> WrongResetCodeProblem(result.remainingAttempts).toResponse()
             ResetCodeCheck.Gone -> codeGone()
+            ResetCodeCheck.Malformed -> throw BadRequestException()
         }
     }
 
@@ -164,11 +190,6 @@ class PasswordResetResource(
 
     // Corpo vazio ou "null" chega como nulo, apesar do contrato.
     private fun <T> bodyOf(request: T?): T = request ?: throw BadRequestException()
-
-    // Até a história 1.25, sem dizer quantas tentativas restam.
-    private fun wrongCode(): Response = Problem(
-        UNPROCESSABLE_CONTENT, "Código inválido", "Confira os 6 números da mensagem mais nova.",
-    ).toResponse()
 
     // O mesmo título do código errado, para não ajudar quem tenta adivinhar códigos.
     private fun codeGone(): Response = Problem(

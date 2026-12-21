@@ -65,7 +65,7 @@ class ChangePasswordByCodeTest {
 
     @Test
     fun `every pending code of the e-mail stops being valid`() {
-        val pending = requests.add(EMAIL, ana, clock.instant())
+        val pending = requests.add(EMAIL, SCHOOL_NETWORK, ana, clock.instant())
 
         changePasswordByCode.execute(permission, NEW_PASSWORD)
 
@@ -110,7 +110,7 @@ class ChangePasswordByCodeTest {
     private fun email() = (Email.check(EMAIL) as Accepted).value
 
     private fun permitted(account: AccountId): UUID {
-        val id = requests.add(EMAIL, account, clock.instant())
+        val id = requests.add(EMAIL, SCHOOL_NETWORK, account, clock.instant())
         requests.row(id).sentAt = clock.instant()
         requests.grantPermission(
             id, NumberedResetPermissions().hash(permission), clock.instant() + Duration.ofMinutes(15),

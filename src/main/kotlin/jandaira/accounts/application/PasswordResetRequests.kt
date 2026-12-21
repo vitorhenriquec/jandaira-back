@@ -1,16 +1,32 @@
 package jandaira.accounts.application
 
 import jandaira.accounts.domain.AccountId
+import jandaira.accounts.domain.ClientNetwork
 import jandaira.accounts.domain.PasswordReset
 import jandaira.accounts.domain.ResetCodeHash
 import jandaira.accounts.domain.ResetPermissionHash
 import java.time.Instant
 import java.util.UUID
 
-/** Pedidos de código de troca de senha. O e-mail chega já normalizado e só é guardado como HMAC. */
+/**
+ * Pedidos de código de troca de senha. O e-mail chega já normalizado, e ele e a rede só são guardados como HMAC. Cada
+ * linha é um pedido aceito: elas mesmas são a contagem dos limites de pedidos.
+ */
 interface PasswordResetRequests {
+    /** Faz esperar quem pede, confere ou gasta um código do mesmo e-mail até o fim da transação. */
+    fun lockUntilCommit(email: String)
+
+    /** O mesmo, e também quem pede um código da mesma rede. */
+    fun lockUntilCommit(email: String, network: ClientNetwork)
+
+    /** Momentos dos últimos pedidos do e-mail, do mais novo para o mais antigo. */
+    fun latestOf(email: String, count: Int): List<Instant>
+
+    /** Momentos dos últimos pedidos da rede, com qualquer e-mail, do mais novo para o mais antigo. */
+    fun latestOf(network: ClientNetwork, count: Int): List<Instant>
+
     /** Grava o pedido, com ou sem conta, e devolve o id dele. */
-    fun add(email: String, account: AccountId?, requestedAt: Instant): UUID
+    fun add(email: String, network: ClientNetwork, account: AccountId?, requestedAt: Instant): UUID
 
     fun find(request: UUID): PasswordReset?
 
@@ -25,6 +41,15 @@ interface PasswordResetRequests {
      * e-mail, que deixam de valer. Só o último enviado vale.
      */
     fun markSent(request: UUID, codeHash: ResetCodeHash, sentAt: Instant)
+
+    /** O pedido mais novo do e-mail, enviado ou não, ou nulo. */
+    fun findLatest(email: String): PasswordReset?
+
+    /**
+     * Soma um código errado ao pedido [latest] e a todos os do e-mail ainda não usados nem trocados, até 5 em cada um:
+     * enquanto a mensagem nova não sai, o código anterior ainda vale e também gasta as tentativas dele.
+     */
+    fun countFailure(email: String, latest: UUID)
 
     /** O pedido do e-mail com este código, o mais recente se houver mais de um, ou nulo. */
     fun findByCode(email: String, codeHash: ResetCodeHash): PasswordReset?

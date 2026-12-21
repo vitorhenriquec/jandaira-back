@@ -1,14 +1,20 @@
 package jandaira.accounts.adapters
 
+import io.quarkus.panache.common.Sort
 import jakarta.enterprise.context.ApplicationScoped
 import jakarta.transaction.Transactional
 import jandaira.accounts.application.PasswordResetRequests
 import jandaira.accounts.domain.AccountId
+import jandaira.accounts.domain.ClientNetwork
+import jandaira.accounts.domain.MAXIMUM_CODE_FAILURES
 import jandaira.accounts.domain.PasswordReset
 import jandaira.accounts.domain.ResetCodeHash
 import jandaira.accounts.domain.ResetPermissionHash
 import java.time.Instant
 import java.util.UUID
+
+// O PostgreSQL compara UUIDs byte a byte; no UUIDv7, isso é a ordem do tempo.
+private val NEWEST_FIRST = Sort.descending("id")
 
 // Sem envio, o prazo do código não começou: um pedido enviado vem antes. Entre dois enviados, o mais novo.
 private const val BY_CODE =
@@ -25,10 +31,25 @@ private const val VALID_PERMISSION =
 class PanachePasswordResetRequests(
     private val entities: PasswordResetRequestEntities,
     private val hmac: AccountHmac,
+    private val lock: AttemptLock,
 ) : PasswordResetRequests {
+    override fun lockUntilCommit(email: String) = lock.lockUntilCommit(hmac.of(email))
+
+    // Sempre a rede antes do e-mail, como em PanacheFailedSignIns, que usa os mesmos HMACs.
+    override fun lockUntilCommit(email: String, network: ClientNetwork) =
+        lock.lockUntilCommit(hmac.of(network), hmac.of(email))
+
+    override fun latestOf(email: String, count: Int) = latest(count, "emailHmac = ?1", hmac.of(email))
+
+    override fun latestOf(network: ClientNetwork, count: Int) = latest(count, "networkHmac = ?1", hmac.of(network))
+
+    private fun latest(count: Int, condition: String, value: ByteArray): List<Instant> =
+        entities.find(condition, NEWEST_FIRST, value).project(RequestedAt::class.java).page(0, count).list()
+            .map { it.requestedAt }
+
     @Transactional
-    override fun add(email: String, account: AccountId?, requestedAt: Instant): UUID {
-        val entity = PasswordResetRequestEntity(hmac.of(email), account?.value, requestedAt)
+    override fun add(email: String, network: ClientNetwork, account: AccountId?, requestedAt: Instant): UUID {
+        val entity = PasswordResetRequestEntity(hmac.of(email), hmac.of(network), account?.value, requestedAt)
         entities.persist(entity)
         return checkNotNull(entity.id)
     }
@@ -45,19 +66,33 @@ class PanachePasswordResetRequests(
         entities.update("codeHmac = ?1 where id = ?2 and sentAt is null", codeHash.bytes, request)
     }
 
-    // Só o código que acabou de sair, e só se nenhum mais novo o trocou durante o envio.
+    // Só o código que acabou de sair, e só se nenhum mais novo o trocou durante o envio. Muda mais de uma linha do
+    // e-mail: sem a trava, um código conferido ao mesmo tempo poderia esperar por este, e este por ele, para sempre.
     @Transactional
     override fun markSent(request: UUID, codeHash: ResetCodeHash, sentAt: Instant) {
+        val emailHmac = emailHmacWhere("id = ?1", request) ?: return
+        lock.lockUntilCommit(emailHmac)
         val sent = entities.update(
             "sentAt = ?1 where id = ?2 and codeHmac = ?3 and sentAt is null and replacedAt is null",
             sentAt, request, codeHash.bytes,
         )
         if (sent == 0) return
-        val emailHmac = checkNotNull(entities.findById(request)).emailHmac
-        // O PostgreSQL compara UUIDs byte a byte; no UUIDv7, isso é a ordem do tempo.
         entities.update(
             "replacedAt = ?1 where emailHmac = ?2 and id < ?3 and $NOT_USED_NOR_REPLACED",
             sentAt, emailHmac, request,
+        )
+    }
+
+    override fun findLatest(email: String): PasswordReset? =
+        entities.find("emailHmac = ?1", NEWEST_FIRST, hmac.of(email)).firstResult()?.let(::toPasswordReset)
+
+    // Um update só desta coluna: gravar a linha inteira poderia desfazer o que o worker marcou enquanto isso.
+    @Transactional
+    override fun countFailure(email: String, latest: UUID) {
+        entities.update(
+            "failedAttempts = failedAttempts + 1 where emailHmac = ?1 and failedAttempts < ?2 " +
+                "and (id = ?3 or ($NOT_USED_NOR_REPLACED))",
+            hmac.of(email), MAXIMUM_CODE_FAILURES, latest,
         )
     }
 
@@ -75,16 +110,22 @@ class PanachePasswordResetRequests(
     override fun findByPermission(permissionHash: ResetPermissionHash): PasswordReset? =
         entities.find("permissionHash = ?1", permissionHash.bytes).firstResult()?.let(::toPasswordReset)
 
+    // Muda mais de uma linha do e-mail: a mesma trava de quem confere, pelo mesmo motivo de markSent.
     @Transactional
     override fun markUsed(permissionHash: ResetPermissionHash, usedAt: Instant): Boolean {
+        val emailHmac = emailHmacWhere("permissionHash = ?1", permissionHash.bytes) ?: return false
+        lock.lockUntilCommit(emailHmac)
         if (entities.update("usedAt = ?2 where $VALID_PERMISSION", permissionHash.bytes, usedAt) == 0) return false
         val used = checkNotNull(entities.find("permissionHash = ?1", permissionHash.bytes).firstResult())
         entities.update(
             "replacedAt = ?1 where emailHmac = ?2 and id <> ?3 and $NOT_USED_NOR_REPLACED",
-            usedAt, used.emailHmac, checkNotNull(used.id),
+            usedAt, emailHmac, checkNotNull(used.id),
         )
         return true
     }
+
+    private fun emailHmacWhere(condition: String, value: Any): ByteArray? =
+        entities.find(condition, value).project(EmailHmac::class.java).firstResult()?.emailHmac
 
     private fun toPasswordReset(entity: PasswordResetRequestEntity) = PasswordReset(
         id = checkNotNull(entity.id),
@@ -95,5 +136,6 @@ class PanachePasswordResetRequests(
         replacedAt = entity.replacedAt,
         usedAt = entity.usedAt,
         permissionExpiresAt = entity.permissionExpiresAt,
+        failedAttempts = entity.failedAttempts,
     )
 }
