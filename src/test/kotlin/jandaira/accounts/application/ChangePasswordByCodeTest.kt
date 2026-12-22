@@ -13,6 +13,7 @@ import jandaira.accounts.domain.SessionTokenHash
 import jandaira.accounts.domain.Violation
 import jandaira.accounts.domain.ViolationCode
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -54,6 +55,17 @@ class ChangePasswordByCodeTest {
         assertEquals(mapOf("bia" to bia), sessions.open, "as sessões de outra conta continuam")
         assertEquals(emptyList<Any>(), failedSignIns.latestOf(EMAIL, network, 5))
         assertEquals(clock.instant(), requests.row(request).usedAt)
+    }
+
+    @Test
+    fun `AD-31 the new password starts the count of wrong passwords from zero, and only the new one is accepted`() {
+        accounts.failedPasswordChecks[EMAIL] = 100
+
+        changePasswordByCode.execute(permission, NEW_PASSWORD)
+
+        assertEquals(null, accounts.failedPasswordChecks[EMAIL])
+        assertFalse(accounts.acceptPassword(email(), PasswordHash("antiga")))
+        assertTrue(accounts.acceptPassword(email(), PasswordHash(NEW_PASSWORD.reversed())))
     }
 
     @Test
