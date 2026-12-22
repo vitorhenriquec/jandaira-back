@@ -39,6 +39,8 @@ Todo erro vem em `application/problem+json`. Em `errors`, `field` diz o campo e 
 
 Depois de 5 erros em 15 minutos com o mesmo e-mail na mesma rede, ou de 100 na mesma rede, entrar responde 429 por 15 minutos, mesmo com a senha certa. `Retry-After` diz quantos segundos faltam. As contagens ficam no PostgreSQL, com e-mail e rede só como HMAC. O README de `jandaira-web` ensina a apagá-las na sua máquina.
 
+Com 100 senhas erradas seguidas na mesma conta, de qualquer rede e sem prazo, a senha dela deixa de valer: a certa passa a receber a mesma resposta da errada, e nada avisa a diferença. As sessões abertas continuam. A pessoa volta com uma senha nova, por [Esqueci a senha](#esqueci-a-senha). A contagem fica na conta, em `accounts.accounts.failed_password_checks`, separada dos registros de tentativas: apagá-los não a muda. Só a senha certa antes do centésimo erro e a troca da senha a zeram. O que o limite de espera recusa com 429 não soma nem zera.
+
 O endereço de quem pede vem de `X-Forwarded-For`, que a API só aceita do Caddy. Se o nome dele na rede não for `caddy`, diga qual é em `JANDAIRA_PROXY`.
 
 O cookie da sessão é `Secure`. No navegador, use a Jandaira por HTTPS, como explica o README de `jandaira-web`.
@@ -152,7 +154,7 @@ Os dois pedidos são só do administrador, com as mesmas recusas da lista: 401 s
 
 Em todas elas nada muda, e a sessão continua aberta. Repetir o mesmo pedido dá a mesma resposta, sem mudar de novo. Desfazer, na tela, só existe entre sem papel e Revisor, e é outro `PUT`, com o papel de antes.
 
-**A senha se confere em um lugar só**, `CountPasswordCheck`, para "Entrar" e para esta tela: os erros das duas somam nas mesmas contagens, por e-mail e por rede. `ConfirmPassword` grava o erro em uma transação própria, antes da mudança, para ele contar mesmo que nada mude. A senha vai só no corpo do pedido e não aparece em log, histórico, evento nem resposta.
+**A senha se confere em um lugar só**, `CountPasswordCheck`, para "Entrar" e para esta tela: os erros das duas somam nas mesmas contagens, por e-mail, por rede e por conta. `ConfirmPassword` grava o erro em uma transação própria, antes da mudança, para ele contar mesmo que nada mude. A senha vai só no corpo do pedido e não aparece em log, histórico, evento nem resposta.
 
 O papel, a linha em `accounts.role_history`, com a conta do administrador, e o evento do e-mail valem juntos, ou nenhum. Quem troca um papel trava a conta já na leitura (`Accounts.lock`), também no comando do primeiro administrador. Quando o papel de Administrador está na mudança, uma consulta só trava a conta e todas as de administrador, em ordem (`Accounts.lockWithAdministrators`): assim, dois administradores que saem ao mesmo tempo nunca deixam a Jandaira sem nenhum.
 

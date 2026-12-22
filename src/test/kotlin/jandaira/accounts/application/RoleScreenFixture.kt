@@ -61,7 +61,8 @@ class RoleScreenFixture {
         token: SessionToken? = this.token,
     ): AccountRoleResult {
         val wait = ReadSignInWait(failedSignIns, clock)
-        val confirmPassword = ConfirmPassword(accounts, passwordHasher, wait, CountPasswordCheck(wait, failedSignIns, clock))
+        val count = CountPasswordCheck(wait, failedSignIns, accounts, clock)
+        val confirmPassword = ConfirmPassword(accounts, passwordHasher, wait, count)
         val conclude = ConcludeRoleChange(accounts, roleHistory, events, clock)
         return ChangeAccountRole(sessionOf(by, role), accounts, roleHistory, confirmPassword, conclude)
             .execute(token, text, network)

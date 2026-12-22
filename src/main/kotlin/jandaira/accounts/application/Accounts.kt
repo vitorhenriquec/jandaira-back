@@ -21,7 +21,17 @@ interface Accounts {
     /** Marca o e-mail da conta como confirmado. Se ele já estava, guarda a primeira vez. */
     fun confirmEmail(account: AccountId, confirmedAt: Instant)
 
+    /** Troca a senha e zera a contagem de senhas erradas: a nova vale, mesmo que a antiga já não valesse. */
     fun changePassword(account: AccountId, passwordHash: PasswordHash)
+
+    /** Soma 1 às senhas erradas seguidas da conta. Sem conta para o e-mail, nada muda. */
+    fun countWrongPassword(email: Email)
+
+    /**
+     * Zera a contagem e devolve verdadeiro se a senha ainda vale: [verified], o resumo que conferiu, continua sendo o
+     * da conta, e ela não chegou ao limite de erros. Senão, nada muda.
+     */
+    fun acceptPassword(email: Email, verified: PasswordHash): Boolean
 
     /** A conta inteira, sem travar. Devolve nulo se ela não existe. */
     fun read(account: AccountId): Account?

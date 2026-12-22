@@ -17,8 +17,8 @@ class ConfirmPassword(
     fun execute(session: Session, password: String, network: ClientNetwork): PasswordCheck {
         val email = session.accountEmail
         readSignInWait.execute(email, network)?.let { return PasswordCheck.MustWait(it) }
-        val matches = accounts.read(session.accountId)
-            ?.let { passwordHasher.matches(PasswordAttempt(password), it.passwordHash) } ?: false
-        return countPasswordCheck.execute(email, network, matches)
+        val verified = accounts.read(session.accountId)?.passwordHash
+            ?.takeIf { passwordHasher.matches(PasswordAttempt(password), it) }
+        return countPasswordCheck.execute(email, network, verified)
     }
 }
