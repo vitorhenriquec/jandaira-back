@@ -63,6 +63,12 @@ class AccountsDatabase(private val dataSource: DataSource) {
     fun passwordHashOf(email: String) =
         query("SELECT password_hash FROM accounts.accounts WHERE email = ?", email) { it.getString(1) }.single()
 
+    /** Quantas senhas erradas seguidas a conta do e-mail tem. */
+    fun failedPasswordChecksOf(email: String) = query(
+        "SELECT failed_password_checks FROM accounts.accounts WHERE email = ?",
+        email,
+    ) { it.getInt(1) }.single()
+
     /** Tudo o que o banco sabe da conta e das sessões dela, em um só texto. */
     fun everythingAbout(email: String) = query(
         """

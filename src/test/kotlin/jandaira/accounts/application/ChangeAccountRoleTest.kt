@@ -12,6 +12,7 @@ import jandaira.accounts.application.AccountRoleResult.PasswordMissing
 import jandaira.accounts.application.AccountRoleResult.PasswordWrong
 import jandaira.accounts.application.AccountRoleResult.UnknownValue
 import jandaira.accounts.domain.AccountId
+import jandaira.accounts.domain.PasswordHash
 import jandaira.accounts.domain.RequestedRoleText
 import jandaira.accounts.domain.Role
 import jandaira.accounts.domain.Role.ADMINISTRATOR
@@ -26,6 +27,8 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.time.Duration
 import java.util.UUID
+
+private const val VITOR = "vitor@exemplo.com"
 
 class ChangeAccountRoleTest {
     private val screen = RoleScreenFixture()
@@ -170,6 +173,39 @@ class ChangeAccountRoleTest {
         }
 
         assertEquals(0, screen.failedSignIns.latestOf("vitor@exemplo.com", screen.network, 5).size)
+    }
+
+    @Test
+    fun `AD-27 the password typed here counts for the account, and the right one starts the count again`() {
+        screen.accounts.failedPasswordChecks[VITOR] = 98
+        assertEquals(PasswordWrong, screen.change(ana, ADMINISTRATOR, null, password = WRONG_PASSWORD))
+        assertEquals(99, screen.accounts.failedPasswordChecks[VITOR])
+
+        assertTrue(screen.change(ana, ADMINISTRATOR, null, password = RIGHT_PASSWORD) is Found)
+
+        assertEquals(null, screen.accounts.failedPasswordChecks[VITOR])
+    }
+
+    @Test
+    fun `E01-REQ-06 with 100 failures the right password is a wrong one here too, after one calculation`() {
+        screen.accounts.failedPasswordChecks[VITOR] = 100
+
+        assertNothingChanges {
+            assertEquals(PasswordWrong, screen.change(ana, ADMINISTRATOR, null, password = RIGHT_PASSWORD))
+        }
+
+        assertEquals(1, screen.passwordHasher.count)
+        assertEquals(101, screen.accounts.failedPasswordChecks[VITOR])
+        assertEquals(1, screen.failedSignIns.size)
+    }
+
+    @Test
+    fun `AD-31 a password changed during the calculation changes no role`() {
+        screen.passwordHasher.whileMatching = { screen.accounts.changePassword(screen.vitor, PasswordHash("nova")) }
+
+        assertNothingChanges {
+            assertEquals(PasswordWrong, screen.change(ana, ADMINISTRATOR, null, password = RIGHT_PASSWORD))
+        }
     }
 
     @Test

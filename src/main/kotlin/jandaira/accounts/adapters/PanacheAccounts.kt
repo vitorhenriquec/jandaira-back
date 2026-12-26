@@ -7,6 +7,7 @@ import jandaira.accounts.domain.Account
 import jandaira.accounts.domain.AccountContact
 import jandaira.accounts.domain.AccountId
 import jandaira.accounts.domain.Email
+import jandaira.accounts.domain.MAXIMUM_PASSWORD_FAILURES
 import jandaira.accounts.domain.PasswordHash
 import jandaira.accounts.domain.PersonName
 import jandaira.accounts.domain.Role
@@ -58,8 +59,18 @@ class PanacheAccounts(private val entities: AccountEntities) : Accounts {
     }
 
     override fun changePassword(account: AccountId, passwordHash: PasswordHash) {
-        entities.update("passwordHash = ?1 where id = ?2", passwordHash.encoded, account.value)
+        entities.update("passwordHash = ?1, failedPasswordChecks = 0 where id = ?2", passwordHash.encoded, account.value)
     }
+
+    override fun countWrongPassword(email: Email) {
+        entities.update("failedPasswordChecks = failedPasswordChecks + 1 where email = ?1", email.value)
+    }
+
+    // Decide e zera num update só: ler antes deixaria passar um erro ou uma troca de senha entre os dois.
+    override fun acceptPassword(email: Email, verified: PasswordHash): Boolean = entities.update(
+        "failedPasswordChecks = 0 where email = ?1 and passwordHash = ?2 and failedPasswordChecks < ?3",
+        email.value, verified.encoded, MAXIMUM_PASSWORD_FAILURES,
+    ) > 0
 
     override fun changeRole(account: AccountId, to: Role?) {
         // O Panache não aceita parâmetro nulo.

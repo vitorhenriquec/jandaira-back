@@ -2,6 +2,7 @@ package jandaira.accounts.application
 
 import jandaira.accounts.ManualClock
 import jandaira.accounts.domain.ClientNetwork
+import jandaira.accounts.domain.PasswordHash
 import jandaira.accounts.domain.SessionToken
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -24,7 +25,8 @@ class SignInTest {
         accounts, passwordHasher, openSession, InMemoryAccountEvents(), InMemoryConfirmationRequests(), clock,
     )
     private val readSignInWait = ReadSignInWait(failedSignIns, clock)
-    private val concludeSignIn = ConcludeSignIn(CountPasswordCheck(readSignInWait, failedSignIns, clock), openSession)
+    private val countPasswordCheck = CountPasswordCheck(readSignInWait, failedSignIns, accounts, clock)
+    private val concludeSignIn = ConcludeSignIn(countPasswordCheck, openSession)
     private val signIn = SignIn(accounts, passwordHasher, readSignInWait, concludeSignIn)
 
     @BeforeEach
@@ -119,7 +121,7 @@ class SignInTest {
         val ana = accounts.byEmail.getValue("ana@exemplo.com")
         repeat(5) { attempt("ana@exemplo.com", "errada") }
 
-        listOf(ana.toSession(), null).forEach {
+        listOf(ana, null).forEach {
             assertEquals(FIFTEEN_MINUTES, waitOf(concludeSignIn.execute("ana@exemplo.com", SCHOOL, it, null)))
         }
 
@@ -163,6 +165,82 @@ class SignInTest {
         assertEquals(FIFTEEN_MINUTES, waitOf(attempt("ana@exemplo.com", "Bola#73fim")))
         assertEquals(FIFTEEN_MINUTES, waitOf(attempt("bia@exemplo.com", "Aa#73bcdef")))
         open("bia@exemplo.com", "Aa#73bcdef", HOME)
+    }
+
+    @Test
+    fun `AD-27 each wrong password counts for the account, and the right one starts the count again`() {
+        listOf(SCHOOL, HOME).forEach { network -> repeat(3) { attempt("ana@exemplo.com", "errada", network) } }
+        assertEquals(6, failedPasswordChecksOfAna())
+
+        accounts.failedPasswordChecks["ana@exemplo.com"] = 99
+        open("ana@exemplo.com", "Bola#73fim")
+
+        assertEquals(0, failedPasswordChecksOfAna())
+    }
+
+    @Test
+    fun `E01-REQ-06 with 100 failures the right password is refused like a wrong one, after one calculation`() {
+        listOf(100, 150).forEach { failures ->
+            accounts.failedPasswordChecks["ana@exemplo.com"] = failures
+            passwordHasher.count = 0
+
+            assertEquals(SignInResult.Refused, attempt("ana@exemplo.com", "Bola#73fim"))
+
+            assertEquals(1, passwordHasher.count)
+            assertEquals(failures + 1, failedPasswordChecksOfAna())
+            assertTrue(sessions.open.isEmpty())
+        }
+        assertEquals(2, failedSignIns.latestOf("ana@exemplo.com", SCHOOL, 5).size)
+    }
+
+    @Test
+    fun `AD-27 an attempt during the wait leaves the count of the account as it is`() {
+        repeat(5) { attempt("ana@exemplo.com", "errada") }
+
+        listOf("errada", "Bola#73fim").forEach { waitOf(attempt("ana@exemplo.com", it)) }
+
+        assertEquals(5, failedPasswordChecksOfAna())
+    }
+
+    @Test
+    fun `AD-27 the hundredth failure of another request, during the calculation, refuses the right password`() {
+        accounts.failedPasswordChecks["ana@exemplo.com"] = 99
+        duringTheNextCalculation { attempt("ana@exemplo.com", "errada", HOME) }
+
+        assertEquals(SignInResult.Refused, attempt("ana@exemplo.com", "Bola#73fim"))
+
+        assertTrue(sessions.open.isEmpty())
+    }
+
+    @Test
+    fun `AD-31 a password changed during the calculation is refused, even with the count back at zero`() {
+        val ana = accounts.byEmail.getValue("ana@exemplo.com").id
+        duringTheNextCalculation { accounts.changePassword(ana, PasswordHash("nova")) }
+
+        assertEquals(SignInResult.Refused, attempt("ana@exemplo.com", "Bola#73fim"))
+
+        assertEquals(1, failedPasswordChecksOfAna())
+        assertTrue(sessions.open.isEmpty())
+    }
+
+    @Test
+    fun `AD-27 an e-mail without an account, or malformed, counts only for the wait`() {
+        val emails = listOf("ninguem@exemplo.com", "ana@exemplo", "", "ana\u0000@exemplo.com")
+
+        emails.forEach { assertEquals(SignInResult.Refused, attempt(it, "errada")) }
+
+        assertEquals(emails.size, failedSignIns.size)
+        assertEquals(emptyMap<String, Int>(), accounts.failedPasswordChecks)
+    }
+
+    private fun failedPasswordChecksOfAna() = accounts.failedPasswordChecks.getOrDefault("ana@exemplo.com", 0)
+
+    /** Outro pedido termina enquanto a senha do próximo é calculada. */
+    private fun duringTheNextCalculation(action: () -> Unit) {
+        passwordHasher.whileMatching = {
+            passwordHasher.whileMatching = {}
+            action()
+        }
     }
 
     private fun attempt(

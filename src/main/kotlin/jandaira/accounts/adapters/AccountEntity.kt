@@ -31,6 +31,10 @@ class AccountEntity(
     @Column(name = "role")
     var role: String? = null
 
+    /** Senhas erradas seguidas, de qualquer rede. Só muda por update direto, para dois erros juntos não virarem um. */
+    @Column(name = "failed_password_checks")
+    var failedPasswordChecks: Int = 0
+
     /** Quem grava é o banco, pelo DEFAULT da coluna. Aqui só serve para ordenar a lista de usuários. */
     @Column(name = "created_at", insertable = false, updatable = false)
     var createdAt: Instant? = null

@@ -6,7 +6,6 @@ import jandaira.accounts.domain.Account
 import jandaira.accounts.domain.ClientNetwork
 import jandaira.accounts.domain.Email
 import jandaira.accounts.domain.PasswordAttempt
-import jandaira.accounts.domain.Session
 import jandaira.accounts.domain.SessionToken
 import jandaira.accounts.domain.normalizeEmail
 
@@ -33,12 +32,12 @@ class SignIn(
     }
 
     /** Devolve nulo se o e-mail ou a senha não confere, sem dizer qual dos dois. */
-    private fun checkPassword(emailText: String, passwordText: String): Session? {
+    private fun checkPassword(emailText: String, passwordText: String): Account? {
         val account = findAccount(emailText)
         // Sem conta, o cálculo acontece do mesmo jeito: o tempo da resposta não pode dizer se ela existe.
         val passwordHash = account?.passwordHash ?: passwordHasher.decoyHash
         val matches = passwordHasher.matches(PasswordAttempt(passwordText), passwordHash)
-        return if (account != null && matches) account.toSession() else null
+        return account.takeIf { matches }
     }
 
     private fun findAccount(emailText: String): Account? =

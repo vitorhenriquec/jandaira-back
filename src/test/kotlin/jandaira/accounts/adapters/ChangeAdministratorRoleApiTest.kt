@@ -9,10 +9,16 @@ import jandaira.accounts.AccountsDatabase
 import jandaira.accounts.ManualClock
 import jandaira.accounts.SESSION_COOKIE
 import jandaira.accounts.VALID_PASSWORD
+import jandaira.accounts.application.AccountRoleResult
+import jandaira.accounts.application.ConcludeRoleChange
 import jandaira.accounts.changeRole
 import jandaira.accounts.createAccount
 import jandaira.accounts.createAdministrator
 import jandaira.accounts.createConfirmedAccount
+import jandaira.accounts.domain.AccountId
+import jandaira.accounts.domain.RequestedRole
+import jandaira.accounts.domain.RequestedRoleText
+import jandaira.accounts.domain.WrittenValue
 import jandaira.accounts.listAccounts
 import jandaira.accounts.newEmail
 import jandaira.accounts.newNetwork
@@ -52,6 +58,9 @@ class ChangeAdministratorRoleApiTest {
 
     @Inject
     lateinit var clock: ManualClock
+
+    @Inject
+    lateinit var concludeRoleChange: ConcludeRoleChange
 
     private val school = newNetwork()
     private val administratorEmail = newEmail()
@@ -253,6 +262,24 @@ class ChangeAdministratorRoleApiTest {
         }
     }
 
+    /** Pela API, o pedido já esperaria antes, ao conferir a senha. Aqui a espera é só a da conclusão. */
+    @Test
+    fun `E01-REQ-25 the conclusion itself waits for the lock, and sees that the author lost the role`() {
+        createAdministrator(accounts)
+        administrator
+        val target = checkNotNull(AccountId.check(account))
+        val author = checkNotNull(AccountId.check(accounts.accountIdOf(administratorEmail)))
+        val text = RequestedRoleText(account, WrittenValue(ADMINISTRATOR), WrittenValue(null))
+        val requested = checkNotNull(RequestedRole.check(text))
+
+        assertNothingChanges(email) {
+            val result = answerAfter(administratorEmail, null) {
+                concludeRoleChange.withPassword(target, requested, author)
+            }
+            assertEquals(AccountRoleResult.NotAdministrator, result)
+        }
+    }
+
     @Test
     fun `E01-REQ-25 giving the role of reviewer, or undoing it, on who became administrator is a 409`() {
         val given = changed(changeRole(administrator, account, REVIEWER, null))
@@ -381,7 +408,7 @@ class ChangeAdministratorRoleApiTest {
     }
 
     /** Outra transação muda o papel de [locked] e só termina quando [request] já espera por ela. */
-    private fun answerAfter(locked: String, role: String?, request: () -> Response): Response =
+    private fun <T> answerAfter(locked: String, role: String?, request: () -> T): T =
         Executors.newSingleThreadExecutor().use { pool ->
             accounts.changeRoleWhile(locked, role) {
                 val answer = pool.submit(Callable { request() })

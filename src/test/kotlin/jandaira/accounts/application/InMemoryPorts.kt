@@ -5,6 +5,7 @@ import jandaira.accounts.domain.AccountContact
 import jandaira.accounts.domain.AccountId
 import jandaira.accounts.domain.ClientNetwork
 import jandaira.accounts.domain.Email
+import jandaira.accounts.domain.MAXIMUM_PASSWORD_FAILURES
 import jandaira.accounts.domain.Password
 import jandaira.accounts.domain.PasswordAttempt
 import jandaira.accounts.domain.PasswordHash
@@ -26,6 +27,9 @@ class InMemoryAccounts : Accounts {
 
     /** O papel de cada conta que tem um. */
     val roles = mutableMapOf<AccountId, Role>()
+
+    /** Senhas erradas seguidas de cada conta, pelo e-mail. */
+    val failedPasswordChecks = mutableMapOf<String, Int>()
 
     /** Roda logo antes de cada trava, como outro pedido que termina enquanto este espera. */
     var beforeLocking: () -> Unit = {}
@@ -73,6 +77,18 @@ class InMemoryAccounts : Accounts {
     override fun changePassword(account: AccountId, passwordHash: PasswordHash) {
         val (email, stored) = byEmail.entries.first { it.value.id == account }.toPair()
         byEmail[email] = Account(stored.id, stored.name, stored.email, passwordHash, stored.isEmailConfirmed, stored.role)
+        failedPasswordChecks.remove(email)
+    }
+
+    override fun countWrongPassword(email: Email) {
+        if (email.value in byEmail) failedPasswordChecks.merge(email.value, 1, Int::plus)
+    }
+
+    override fun acceptPassword(email: Email, verified: PasswordHash): Boolean {
+        val isCurrent = byEmail[email.value]?.passwordHash?.encoded == verified.encoded
+        val isAccepted = isCurrent && failedPasswordChecks.getOrDefault(email.value, 0) < MAXIMUM_PASSWORD_FAILURES
+        if (isAccepted) failedPasswordChecks.remove(email.value)
+        return isAccepted
     }
 
     override fun changeRole(account: AccountId, to: Role?) {
@@ -146,12 +162,17 @@ class OneSession(private val token: SessionToken, private val session: Session) 
 class CountingPasswordHasher : PasswordHasher {
     var count = 0
 
+    /** Roda durante cada conferência, como outro pedido que termina enquanto este calcula. */
+    var whileMatching: () -> Unit = {}
+
     override val decoyHash = PasswordHash("ninguém")
 
     override fun hash(password: Password) = calculate(password.toByteArray())
 
-    override fun matches(attempt: PasswordAttempt, hash: PasswordHash) =
-        calculate(attempt.toByteArray()).encoded == hash.encoded
+    override fun matches(attempt: PasswordAttempt, hash: PasswordHash): Boolean {
+        whileMatching()
+        return calculate(attempt.toByteArray()).encoded == hash.encoded
+    }
 
     private fun calculate(password: ByteArray): PasswordHash {
         count++
