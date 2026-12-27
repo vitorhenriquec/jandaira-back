@@ -112,16 +112,21 @@ class PanachePasswordResetRequests(
 
     // Muda mais de uma linha do e-mail: a mesma trava de quem confere, pelo mesmo motivo de markSent.
     @Transactional
-    override fun markUsed(permissionHash: ResetPermissionHash, usedAt: Instant): Boolean {
-        val emailHmac = emailHmacWhere("permissionHash = ?1", permissionHash.bytes) ?: return false
+    override fun markUsed(permissionHash: ResetPermissionHash, usedAt: Instant): UUID? {
+        val emailHmac = emailHmacWhere("permissionHash = ?1", permissionHash.bytes) ?: return null
         lock.lockUntilCommit(emailHmac)
-        if (entities.update("usedAt = ?2 where $VALID_PERMISSION", permissionHash.bytes, usedAt) == 0) return false
-        val used = checkNotNull(entities.find("permissionHash = ?1", permissionHash.bytes).firstResult())
+        if (entities.update("usedAt = ?2 where $VALID_PERMISSION", permissionHash.bytes, usedAt) == 0) return null
+        val used = checkNotNull(entities.find("permissionHash = ?1", permissionHash.bytes).firstResult()?.id)
         entities.update(
             "replacedAt = ?1 where emailHmac = ?2 and id <> ?3 and $NOT_USED_NOR_REPLACED",
-            usedAt, emailHmac, checkNotNull(used.id),
+            usedAt, emailHmac, used,
         )
-        return true
+        return used
+    }
+
+    @Transactional
+    override fun markChangeNoticeSent(request: UUID, at: Instant) {
+        entities.update("changeNoticeSentAt = ?1 where id = ?2 and changeNoticeSentAt is null", at, request)
     }
 
     private fun emailHmacWhere(condition: String, value: Any): ByteArray? =
@@ -137,5 +142,6 @@ class PanachePasswordResetRequests(
         usedAt = entity.usedAt,
         permissionExpiresAt = entity.permissionExpiresAt,
         failedAttempts = entity.failedAttempts,
+        changeNoticeSentAt = entity.changeNoticeSentAt,
     )
 }

@@ -32,11 +32,13 @@ class InMemoryPasswordResetRequests : PasswordResetRequests {
         var usedAt: Instant? = null
         var permissionHash: String? = null
         var permissionExpiresAt: Instant? = null
+        var changeNoticeSentAt: Instant? = null
 
         val isNotUsedNorReplaced get() = usedAt == null && replacedAt == null
 
         fun toPasswordReset() = PasswordReset(
             id, account, requestedAt, sentAt, discardedAt, replacedAt, usedAt, permissionExpiresAt, failedAttempts,
+            changeNoticeSentAt,
         )
     }
 
@@ -119,13 +121,17 @@ class InMemoryPasswordResetRequests : PasswordResetRequests {
     override fun findByPermission(permissionHash: ResetPermissionHash) =
         rows.firstOrNull { it.permissionHash == String(permissionHash.bytes) }?.toPasswordReset()
 
-    override fun markUsed(permissionHash: ResetPermissionHash, usedAt: Instant): Boolean {
-        val used = rows.firstOrNull { it.permissionHash == String(permissionHash.bytes) } ?: return false
-        if (!used.toPasswordReset().permitsChange(usedAt)) return false
+    override fun markUsed(permissionHash: ResetPermissionHash, usedAt: Instant): UUID? {
+        val used = rows.firstOrNull { it.permissionHash == String(permissionHash.bytes) } ?: return null
+        if (!used.toPasswordReset().permitsChange(usedAt)) return null
         used.usedAt = usedAt
         rows.filter { it !== used && it.email == used.email && it.isNotUsedNorReplaced }
             .forEach { it.replacedAt = usedAt }
-        return true
+        return used.id
+    }
+
+    override fun markChangeNoticeSent(request: UUID, at: Instant) {
+        row(request).run { if (changeNoticeSentAt == null) changeNoticeSentAt = at }
     }
 }
 

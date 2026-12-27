@@ -202,6 +202,39 @@ class AccountsLogTest {
     }
 
     @Test
+    fun `AD-27 the log never shows the e-mail, not even when the notice of the changed password is refused`() {
+        val mailbox = Mailbox()
+        val name = "Ana Nome Que Não Vai Para o Log"
+        val email = newEmail()
+        val newPassword = "Nuvem#82kt"
+        createAccount(name = name, email = email).then().statusCode(201)
+        val permission = PasswordResetSteps(accounts, hmac).permissionFor(email)
+
+        val log = logWhile {
+            // Uma recusa do servidor de e-mail, cuja mensagem traz o endereço.
+            mailbox.refuseRecipients(true)
+            try {
+                changePasswordByCode(newPassword, permission).then().statusCode(204)
+                Thread.sleep(2_500)
+            } finally {
+                mailbox.refuseRecipients(false)
+            }
+            eventually("chegar o aviso") { mailbox.allWith(PASSWORD_CHANGED_SUBJECT, email).firstOrNull() }
+            Logger.getLogger("jandaira.test").info("fim do teste")
+        }
+
+        assertTrue(log.contains("fim do teste"), "o teste não estava lendo o log")
+        assertTrue(log.contains("accounts.password-changed não foi tratado"), "a recusa não chegou ao log")
+        val lowerCaseLog = log.lowercase()
+        listOf("select ", "insert into", "update ", "delete from").forEach { assertFalse(lowerCaseLog.contains(it), log) }
+        val databaseLog = databaseLog()
+        listOf(name, email, permission, newPassword).forEach {
+            assertFalse(log.contains(it), log)
+            assertFalse(databaseLog.contains(it), databaseLog)
+        }
+    }
+
+    @Test
     fun `the log never shows name, password, e-mail or session code`() {
         val email = newEmail()
         val name = "Ana Nome Que Não Vai Para o Log"

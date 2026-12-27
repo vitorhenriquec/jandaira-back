@@ -61,7 +61,10 @@ interface PasswordResetRequests {
 
     /**
      * Gasta a permissão, se ela ainda vale em [usedAt], e troca os outros pedidos do mesmo e-mail que ainda não foram
-     * usados, enviados ou não. Devolve falso se outro pedido a gastou antes.
+     * usados, enviados ou não. Devolve o id do pedido gasto, ou nulo se ela não vale mais ou outro envio a gastou antes.
      */
-    fun markUsed(permissionHash: ResetPermissionHash, usedAt: Instant): Boolean
+    fun markUsed(permissionHash: ResetPermissionHash, usedAt: Instant): UUID?
+
+    /** O aviso da troca feita com este pedido saiu. Se já estava marcado, por outro worker, fica a primeira hora. */
+    fun markChangeNoticeSent(request: UUID, at: Instant)
 }

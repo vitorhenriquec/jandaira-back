@@ -108,6 +108,7 @@ class PasswordResetEmailTest {
             setOf(
                 "id", "email_hmac", "account_id", "requested_at", "code_hmac", "sent_at", "discarded_at", "replaced_at",
                 "used_at", "permission_hash", "permission_expires_at", "failed_attempts", "network_hmac",
+                "change_notice_sent_at",
             ),
             accounts.columnsOf("password_reset_requests"),
         )

@@ -55,21 +55,24 @@ class ConcludePasswordChange(
     private val accounts: Accounts,
     private val sessions: Sessions,
     private val failedSignIns: FailedSignIns,
+    private val accountEvents: AccountEvents,
     private val clock: Clock,
 ) {
     /**
      * Tudo junto, ou nada (AD-31): gasta a permissão e troca os outros pedidos do e-mail, troca a senha, fecha todas
-     * as sessões, zera as entradas erradas do e-mail e confirma o e-mail, que o código provou ser da pessoa.
+     * as sessões, zera as entradas erradas do e-mail, confirma o e-mail, que o código provou ser da pessoa, e pede o
+     * aviso da troca.
      */
     @Transactional
     fun execute(permissionHash: ResetPermissionHash, account: AccountId, passwordHash: PasswordHash): PasswordChange {
         val now = clock.instant()
         // Dois envios ao mesmo tempo: só um gasta a permissão.
-        if (!requests.markUsed(permissionHash, now)) return PasswordChange.Expired
+        val request = requests.markUsed(permissionHash, now) ?: return PasswordChange.Expired
         accounts.changePassword(account, passwordHash)
         sessions.closeAllOf(account)
         accounts.find(account)?.let { failedSignIns.forget(it.email) }
         accounts.confirmEmail(account, now)
+        accountEvents.passwordChanged(request, account)
         return PasswordChange.Changed
     }
 }
