@@ -131,6 +131,13 @@ class InMemoryAccountEvents : AccountEvents {
     override fun roleGranted(change: UUID, author: AccountId) {
         rolesGranted += change to author
     }
+
+    /** O pedido de código e a conta de cada senha trocada. */
+    val passwordsChanged = mutableListOf<Pair<UUID, AccountId>>()
+
+    override fun passwordChanged(request: UUID, account: AccountId) {
+        passwordsChanged += request to account
+    }
 }
 
 class InMemorySessions : Sessions {

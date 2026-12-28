@@ -48,6 +48,9 @@ class PasswordResetRequestEntity(
 
     @Column(name = "failed_attempts")
     var failedAttempts: Int = 0
+
+    @Column(name = "change_notice_sent_at")
+    var changeNoticeSentAt: Instant? = null
 }
 
 /** Só o HMAC do e-mail, para travar antes de ler o resto da linha. */

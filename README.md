@@ -92,6 +92,10 @@ Os pedidos de código têm limite, igual com e sem conta. A recusa é 429, com `
 
 A contagem são as próprias linhas de `accounts.password_reset_requests`, com e-mail e rede só como HMAC: um pedido com menos de 24 horas não pode ser apagado. Pedir, conferir, marcar o envio e trocar a senha usam a mesma trava por e-mail, para nenhum código passar de 5 erros.
 
+A troca grava, na mesma transação, o evento do aviso "Sua senha foi trocada", que leva só o pedido e a conta. O worker envia a mensagem uma vez por troca, mesmo atrasada, e anota em `change_notice_sent_at`, no próprio pedido. A mensagem traz a hora da troca, `used_at`, e não a do envio. Por isso, a limpeza não pode apagar um pedido com `used_at` e sem `change_notice_sent_at`, de qualquer idade: o aviso se perderia. Conta apagada leva os pedidos junto, e o aviso não sai.
+
+A data sai no fuso de `jandaira.zone`, `America/Sao_Paulo`, em `application.properties`. É o único fuso da aplicação para textos de e-mail e regras de dia e mês, injetado como `ZoneId` ao lado do `Clock`. O banco e a JVM continuam em UTC.
+
 ### Primeiro administrador
 
 O papel de Administrador nasce de um comando no servidor. Os seguintes são dados por quem já administra, pela tela (veja [Papel de uma conta](#papel-de-uma-conta)). Ele roda no serviço `grant-administrator`, com a mesma imagem e os mesmos segredos da API, mas sem o worker e com 256 MB. A conta precisa existir e ter o e-mail confirmado:

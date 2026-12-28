@@ -57,6 +57,8 @@ class PasswordReset(
     val usedAt: Instant? = null,
     val permissionExpiresAt: Instant? = null,
     val failedAttempts: Int = 0,
+    /** Quando saiu o aviso de que a senha foi trocada com este pedido. */
+    val changeNoticeSentAt: Instant? = null,
 ) {
     /** Já saiu, foi descartado ou foi trocado por um mais novo: o worker não envia mais nada por ele. */
     val isSettled get() = sentAt != null || discardedAt != null || replacedAt != null

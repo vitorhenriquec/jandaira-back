@@ -30,8 +30,9 @@ class ChangePasswordByCodeTest {
     private val requests = InMemoryPasswordResetRequests()
     private val sessions = InMemorySessions()
     private val failedSignIns = InMemoryFailedSignIns()
+    private val events = InMemoryAccountEvents()
     private val hasher = CountingPasswordHasher()
-    private val conclude = ConcludePasswordChange(requests, accounts, sessions, failedSignIns, clock)
+    private val conclude = ConcludePasswordChange(requests, accounts, sessions, failedSignIns, events, clock)
     private val changePasswordByCode = ChangePasswordByCode(requests, NumberedResetPermissions(), hasher, conclude, clock)
     private val network = ClientNetwork(byteArrayOf(10, 0, 0, 1))
 
@@ -117,6 +118,23 @@ class ChangePasswordByCodeTest {
 
         assertEquals(PasswordChange.Expired, changePasswordByCode.execute(permission, "Outra#Senha8"))
         assertEquals(NEW_PASSWORD.reversed(), accounts.findByEmail(email())?.passwordHash?.encoded)
+    }
+
+    @Test
+    fun `E01-REQ-44 each change records one event, with the request and the account`() {
+        repeat(2) { changePasswordByCode.execute(permission, NEW_PASSWORD) }
+
+        assertEquals(listOf(request to ana), events.passwordsChanged)
+    }
+
+    @Test
+    fun `E01-REQ-44 a refused change records no event`() {
+        changePasswordByCode.execute(permission, "curta")
+        changePasswordByCode.execute(null, NEW_PASSWORD)
+        clock.advance(Duration.ofMinutes(15))
+        changePasswordByCode.execute(permission, NEW_PASSWORD)
+
+        assertTrue(events.passwordsChanged.isEmpty())
     }
 
     private fun email() = (Email.check(EMAIL) as Accepted).value

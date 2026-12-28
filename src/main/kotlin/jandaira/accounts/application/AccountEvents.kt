@@ -19,4 +19,10 @@ interface AccountEvents {
 
     /** O administrador [author] deu um papel. O evento leva só a linha do histórico, [change], que diz qual e a quem. */
     fun roleGranted(change: UUID, author: AccountId)
+
+    /**
+     * A senha da conta foi trocada com o código do pedido [request]. O item é o pedido, que guarda a hora: duas trocas
+     * são dois avisos.
+     */
+    fun passwordChanged(request: UUID, account: AccountId)
 }
