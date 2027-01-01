@@ -21,9 +21,12 @@ class SignInTest {
     private val openSession = OpenSession(sessions, NumberedSessionTokens())
     private val failedSignIns = InMemoryFailedSignIns()
     private val clock = ManualClock()
-    private val createAccount = CreateAccount(
-        accounts, passwordHasher, openSession, InMemoryAccountEvents(), InMemoryConfirmationRequests(), clock,
+    private val countedSignUps = InMemoryCountedSignUps()
+    private val readSignUpWait = ReadSignUpWait(countedSignUps, clock)
+    private val concludeSignUp = ConcludeSignUp(
+        countedSignUps, readSignUpWait, accounts, openSession, InMemoryAccountEvents(), InMemoryConfirmationRequests(), clock,
     )
+    private val createAccount = CreateAccount(passwordHasher, readSignUpWait, concludeSignUp)
     private val readSignInWait = ReadSignInWait(failedSignIns, clock)
     private val countPasswordCheck = CountPasswordCheck(readSignInWait, failedSignIns, accounts, clock)
     private val concludeSignIn = ConcludeSignIn(countPasswordCheck, openSession)
@@ -31,8 +34,8 @@ class SignInTest {
 
     @BeforeEach
     fun `Ana and Bia have accounts, and no session is open`() {
-        createAccount.execute("Ana", "ana@exemplo.com", "Bola#73fim", null)
-        createAccount.execute("Bia", "bia@exemplo.com", "Aa#73bcdef", null)
+        createAccount.execute("Ana", "ana@exemplo.com", "Bola#73fim", SCHOOL, null)
+        createAccount.execute("Bia", "bia@exemplo.com", "Aa#73bcdef", SCHOOL, null)
         sessions.open.clear()
         passwordHasher.count = 0
     }

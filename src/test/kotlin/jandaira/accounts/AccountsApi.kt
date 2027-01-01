@@ -25,13 +25,25 @@ fun newEmail() = "ana-${UUID.randomUUID()}@exemplo.com"
 /** Cada teste dos limites usa a própria rede, para os erros de um não barrarem o outro. */
 fun newNetwork() = "10.${Random.nextInt(256)}.${Random.nextInt(256)}.${Random.nextInt(1, 255)}"
 
-/** Envia o cadastro como o site faz, com a proteção CSRF. */
+/**
+ * Envia o cadastro como o site faz, com a proteção CSRF. O endereço é o que o Caddy escreveria; sem um, cada cadastro
+ * sai de uma rede nova, para os testes não gastarem o limite de contas uns dos outros.
+ */
 fun createAccount(
     name: String? = "Ana Souza",
     email: String? = newEmail(),
     password: String? = VALID_PASSWORD,
     token: String? = null,
-): Response = send("/api/v1/accounts", mapOf("name" to name, "email" to email, "password" to password), token)
+    address: String = newNetwork(),
+): Response = send(
+    "/api/v1/accounts", mapOf("name" to name, "email" to email, "password" to password), token,
+    given().header("X-Forwarded-For", address),
+)
+
+/** Envia o cadastro sem passar pelo Caddy: sai de outro endereço, com um X-Forwarded-For inventado. */
+fun createAccountAroundCaddy(email: String, inventedAddress: String): HttpResponse<String> = sendAroundCaddy(
+    "/api/v1/accounts", """{"name":"Ana Souza","email":"$email","password":"$VALID_PASSWORD"}""", inventedAddress,
+)
 
 /**
  * Envia a entrada como o site faz. O código é o da conta que já estava aberta neste navegador, e o endereço,

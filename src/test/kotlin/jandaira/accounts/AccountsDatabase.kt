@@ -83,6 +83,9 @@ class AccountsDatabase(private val dataSource: DataSource) {
     /** Todas as entradas erradas, como texto. */
     fun failedSignIns() = query("SELECT f::text FROM accounts.failed_sign_ins f") { it.getString(1) }
 
+    /** Todos os cadastros contados, como texto. */
+    fun countedSignUps() = query("SELECT c::text FROM accounts.counted_sign_ups c") { it.getString(1) }
+
     /** Todas as mensagens de confirmação pedidas, como texto. */
     fun confirmationRequests() = query("SELECT r::text FROM accounts.confirmation_requests r") { it.getString(1) }
 

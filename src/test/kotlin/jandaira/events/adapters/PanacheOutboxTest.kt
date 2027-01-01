@@ -7,6 +7,7 @@ import jakarta.inject.Inject
 import jandaira.ServicesTestResource
 import jandaira.accounts.AccountsDatabase
 import jandaira.accounts.application.CreateAccount
+import jandaira.accounts.application.SCHOOL_NETWORK
 import jandaira.accounts.createAccount
 import jandaira.accounts.newEmail
 import jandaira.events.EventsDatabase
@@ -51,7 +52,7 @@ class PanacheOutboxTest {
 
         assertThrows(IllegalStateException::class.java) {
             QuarkusTransaction.requiringNew().run {
-                createAccount.execute("Ana", email, "Bola#73fim", null)
+                createAccount.execute("Ana", email, "Bola#73fim", SCHOOL_NETWORK, null)
                 error("falha depois do cadastro, antes do fim da transação")
             }
         }

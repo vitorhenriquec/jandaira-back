@@ -39,6 +39,15 @@ Todo erro vem em `application/problem+json`. Em `errors`, `field` diz o campo e 
 
 Depois de 5 erros em 15 minutos com o mesmo e-mail na mesma rede, ou de 100 na mesma rede, entrar responde 429 por 15 minutos, mesmo com a senha certa. `Retry-After` diz quantos segundos faltam. As contagens ficam no PostgreSQL, com e-mail e rede só como HMAC. O README de `jandaira-web` ensina a apagá-las na sua máquina.
 
+Criar conta também tem limite por rede. A recusa é 429, com `Retry-After` em segundos e `limit`, que diz qual limite barrou. Se os dois barram, vale a espera maior. A resposta é a mesma para e-mail com e sem conta, nada é criado, e a conta já aberta continua.
+
+| `limit` | Limite | Espera |
+|---|---|---|
+| `ACCOUNTS` | 60 contas criadas em 1 hora | O que falta para a mais antiga das 60 completar a hora |
+| `USED_EMAILS` | 20 respostas 409, "já existe uma conta", em 15 minutos | 15 minutos a partir da vigésima |
+
+Campo fora da regra (422) é apontado antes de olhar o limite e não conta, e a recusa por limite também não. Cada conta criada ou resposta 409 é uma linha em `accounts.counted_sign_ups`, com a rede só como HMAC e sem ligação com a conta: apagar a conta não libera o limite. `ConcludeSignUp` conta e grava sob a trava da rede, a mesma de "Entrar".
+
 Com 100 senhas erradas seguidas na mesma conta, de qualquer rede e sem prazo, a senha dela deixa de valer: a certa passa a receber a mesma resposta da errada, e nada avisa a diferença. As sessões abertas continuam. A pessoa volta com uma senha nova, por [Esqueci a senha](#esqueci-a-senha). A contagem fica na conta, em `accounts.accounts.failed_password_checks`, separada dos registros de tentativas: apagá-los não a muda. Só a senha certa antes do centésimo erro e a troca da senha a zeram. O que o limite de espera recusa com 429 não soma nem zera.
 
 O endereço de quem pede vem de `X-Forwarded-For`, que a API só aceita do Caddy. Se o nome dele na rede não for `caddy`, diga qual é em `JANDAIRA_PROXY`.
@@ -202,7 +211,7 @@ adapters  ->  application  ->  domain
 - **OOP e DDD:** a regra fica no objeto que tem os dados. A `Lesson` se publica; ninguém muda o estado dela por fora.
 - **SOLID:** um motivo para mudar por classe, interfaces pequenas e caso de uso que depende da porta, não da tecnologia.
 - **Strategy:** só quando houver duas formas reais de fazer a mesma coisa. Hoje não há nenhuma.
-- **Banco:** pelo Hibernate ORM com Panache, com as entidades só em `adapters`. O Flyway é o único dono das tabelas, e o Hibernate só confere se elas batem com as entidades. SQL nativo só onde o ORM não alcança, como a trava de `AttemptLock`, que segura as contagens das entradas erradas, dos pedidos da mensagem de confirmação e dos pedidos e erros do código de troca de senha.
+- **Banco:** pelo Hibernate ORM com Panache, com as entidades só em `adapters`. O Flyway é o único dono das tabelas, e o Hibernate só confere se elas batem com as entidades. SQL nativo só onde o ORM não alcança, como a trava de `AttemptLock`, que segura as contagens das entradas erradas, dos cadastros, dos pedidos da mensagem de confirmação e dos pedidos e erros do código de troca de senha.
 - **KISS e YAGNI:** nada de classe, camada ou opção para um futuro imaginado.
 - **DRY:** não repetir uma regra de negócio. Código parecido em módulos diferentes pode continuar separado, se muda por motivos diferentes.
 
