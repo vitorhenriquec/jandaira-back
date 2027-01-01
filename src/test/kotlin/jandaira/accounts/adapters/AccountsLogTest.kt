@@ -284,6 +284,35 @@ class AccountsLogTest {
     }
 
     @Test
+    fun `AD-27 the log never shows e-mail, network or key when there are too many sign-ups`() {
+        val email = newEmail()
+        val refusedEmail = newEmail()
+        val address = newNetwork()
+        val anotherAddress = "2001:db8:cccc:dddd::1"
+        val key = ConfigProvider.getConfig().getValue("contas.chave-hmac", String::class.java)
+
+        val log = logWhile {
+            createAccount(email = email, address = address).then().statusCode(201)
+            val statuses = atTheSameTime(24) { createAccount(email = email, address = address).statusCode }
+            assertEquals(mapOf(409 to 20, 429 to 4), statuses.groupingBy { it }.eachCount())
+            createAccount(email = refusedEmail, address = address).then().statusCode(429)
+            createAccount(email = email, address = anotherAddress).then().statusCode(409)
+            // Nem um endereço que não é IP, que o Caddy nunca escreveria, aparece na falha.
+            createAccount(email = email, address = "endereco-$address").then().statusCode(500)
+            Logger.getLogger("jandaira.test").info("fim do teste")
+        }
+
+        assertTrue(log.contains("fim do teste"), "o teste não estava lendo o log")
+        val lowerCaseLog = log.lowercase()
+        listOf("select ", "insert into", "update ", "delete from").forEach { assertFalse(lowerCaseLog.contains(it), log) }
+        val databaseLog = databaseLog()
+        listOf(email, refusedEmail, address, "2001:db8:cccc", key).forEach {
+            assertFalse(log.contains(it), log)
+            assertFalse(databaseLog.contains(it), databaseLog)
+        }
+    }
+
+    @Test
     fun `the log never shows SQL nor data when requests compete for the database`() {
         val email = newEmail()
         val address = newNetwork()

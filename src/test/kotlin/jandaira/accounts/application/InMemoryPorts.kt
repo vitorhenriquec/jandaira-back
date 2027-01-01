@@ -4,6 +4,7 @@ import jandaira.accounts.domain.Account
 import jandaira.accounts.domain.AccountContact
 import jandaira.accounts.domain.AccountId
 import jandaira.accounts.domain.ClientNetwork
+import jandaira.accounts.domain.CountedSignUp
 import jandaira.accounts.domain.Email
 import jandaira.accounts.domain.MAXIMUM_PASSWORD_FAILURES
 import jandaira.accounts.domain.Password
@@ -224,6 +225,31 @@ class InMemoryFailedSignIns : FailedSignIns {
     }
 
     override fun forget(email: String) = failures.filter { it.email == email }.forEach { it.email = null }
+}
+
+class InMemoryCountedSignUps : CountedSignUps {
+    private class Row(val network: List<Byte>, val outcome: CountedSignUp, val at: Instant)
+
+    private val rows = mutableListOf<Row>()
+
+    /** O que foi travado e lido, na ordem: na conclusão, a trava vem antes da leitura. */
+    val calls = mutableListOf<String>()
+
+    val outcomes get() = rows.map { it.outcome }
+
+    override fun lockUntilCommit(network: ClientNetwork) {
+        calls += "lock"
+    }
+
+    override fun latestOf(network: ClientNetwork, outcome: CountedSignUp, count: Int): List<Instant> {
+        calls += "read $outcome"
+        return rows.filter { it.network == network.prefix.toList() && it.outcome == outcome }.map { it.at }
+            .sortedDescending().take(count)
+    }
+
+    override fun add(network: ClientNetwork, outcome: CountedSignUp, at: Instant) {
+        rows += Row(network.prefix.toList(), outcome, at)
+    }
 }
 
 class InMemoryConfirmationRequests : ConfirmationRequests {
