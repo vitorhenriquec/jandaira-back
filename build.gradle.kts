@@ -7,7 +7,7 @@ plugins {
 }
 
 group = "jandaira"
-version = "0.1.0-SNAPSHOT"
+version = "0.1.0"
 
 repositories {
     mavenCentral()
@@ -32,6 +32,8 @@ dependencies {
     implementation("io.quarkus:quarkus-jdbc-postgresql")
     implementation("io.quarkus:quarkus-flyway")
     implementation("org.flywaydb:flyway-database-postgresql")
+    // Argon2id, para o resumo da senha. A versão vem do BOM do Quarkus.
+    implementation("org.bouncycastle:bcprov-jdk18on")
     // RustFS, pela API S3
     implementation("io.quarkiverse.amazonservices:quarkus-amazon-s3")
     implementation("software.amazon.awssdk:url-connection-client")
@@ -43,6 +45,7 @@ dependencies {
 
     testImplementation("io.quarkus:quarkus-junit")
     testImplementation("io.rest-assured:rest-assured")
+    testImplementation("org.testcontainers:testcontainers")
     testImplementation("com.tngtech.archunit:archunit:1.5.1")
 }
 
@@ -61,6 +64,7 @@ kotlin {
 
 allOpen {
     annotation("jakarta.ws.rs.Path")
+    annotation("jakarta.ws.rs.ext.Provider")
     annotation("jakarta.enterprise.context.ApplicationScoped")
     annotation("io.quarkus.test.junit.QuarkusTest")
 }

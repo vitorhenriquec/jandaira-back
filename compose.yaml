@@ -1,14 +1,11 @@
-# Desenvolvimento local. Suba antes os serviços de ../jandaira-infra.
+# Desenvolvimento local. Para a API, suba antes os serviços de ../jandaira-infra.
 name: jandaira-back
-
-x-environment: &environment
-  JANDAIRA_BUSCA_ACEITAR_QUALQUER_CERTIFICADO: "true"
 
 services:
   api:
     build: .
     image: jandaira-back:local
-    environment: *environment
+    environment: { JANDAIRA_BUSCA_ACEITAR_QUALQUER_CERTIFICADO: "true" }
     secrets: [backend-papel, backend-chave]
     networks:
       internal: { aliases: [jandaira-back] }
@@ -24,20 +21,23 @@ services:
       retries: 6
       start_period: 15s
 
+  # Não depende de jandaira-infra: sobe os próprios serviços, com Testcontainers.
   tests:
     profiles: [tests]
     image: eclipse-temurin:25-jdk
     working_dir: /app
-    entrypoint: ["/app/docker/entrypoint.sh"]
     command: ["./gradlew", "test", "--no-daemon", "--console=plain"]
     environment:
-      <<: *environment
       GRADLE_USER_HOME: /gradle
-    secrets: [backend-papel, backend-chave]
-    networks: [internal, local]
+      # As portas dos serviços abrem na máquina, não neste container.
+      TESTCONTAINERS_HOST_OVERRIDE: host.docker.internal
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    networks: [local]
     volumes:
       - .:/app
       - gradle:/gradle
+      # Dá a este container controle do Docker da máquina. Só para testes.
+      - /var/run/docker.sock:/var/run/docker.sock
 
 networks:
   internal:

@@ -6,22 +6,42 @@ Kotlin, Quarkus 4 e Java 25. Você só precisa do Docker.
 
 ## Rodar
 
-Suba antes os serviços, na pasta `../jandaira-infra`, com `./scripts/iniciar.sh`.
+Para a API, suba antes os serviços, na pasta `../jandaira-infra`, com `./scripts/iniciar.sh`.
 
 ```sh
 docker compose up -d --build --wait   # API em http://localhost:8081
-docker compose run --rm tests         # testes, usando os serviços ligados
+docker compose run --rm tests         # testes, sem precisar de jandaira-infra
+docker compose run --rm tests ./gradlew test --no-daemon --tests 'jandaira.accounts.domain.*'  # só uma parte
 docker compose down                   # desliga a API
 ```
 
-Os testes usam o banco de desenvolvimento e apagam o que criam.
+Os testes sobem os próprios serviços em containers, com [Testcontainers](https://testcontainers.com), e os apagam no fim. Não tocam no banco de desenvolvimento. Para isso, o container dos testes controla o Docker da máquina.
+
+Cada proposta para `develop` ou `main` roda os mesmos testes no GitHub.
 
 - Saúde: `http://localhost:8081/q/health/ready`
 - Contrato da API: `http://localhost:8081/q/openapi`
 
+### Chamar a API
+
+Todo envio (`POST`, `PUT`, `PATCH`, `DELETE`) precisa do cabeçalho `X-Jandaira-Request`, com qualquer valor. É a proteção CSRF: sem ele, a resposta é 403.
+
+```sh
+curl -i http://localhost:8081/api/v1/accounts -H 'X-Jandaira-Request: 1' -H 'Content-Type: application/json' \
+  -d '{"name":"Ana","email":"ana@exemplo.com","password":"Bola#73fim"}'
+
+# entra na mesma conta
+curl -i http://localhost:8081/api/v1/session -H 'X-Jandaira-Request: 1' -H 'Content-Type: application/json' \
+  -d '{"email":"ana@exemplo.com","password":"Bola#73fim"}'
+```
+
+Todo erro vem em `application/problem+json`. Em `errors`, `field` diz o campo e `code`, o motivo, como `MISSING_UPPERCASE`. Ao entrar, toda recusa é o mesmo 401, que não diz se o e-mail tem conta.
+
+O cookie da sessão é `Secure`. No navegador, use a Jandaira por HTTPS, como explica o README de `jandaira-web`.
+
 ## Organização
 
-Cada módulo fica em `src/main/kotlin/jandaira/<módulo>` e tem o próprio esquema no PostgreSQL.
+Cada módulo fica em `src/main/kotlin/jandaira/<módulo>` e tem o próprio esquema no PostgreSQL. O pacote `http` traz o que é comum a todos: o formato dos erros e a proteção CSRF.
 
 | Módulo | É dono de |
 |---|---|

@@ -1,5 +1,6 @@
 package jandaira
 
+import io.quarkus.test.common.WithTestResource
 import io.quarkus.test.junit.QuarkusTest
 import io.restassured.RestAssured.given
 import jakarta.inject.Inject
@@ -15,8 +16,9 @@ import software.amazon.awssdk.services.s3.S3Client
 import java.util.UUID
 import javax.sql.DataSource
 
-/** Usa os serviços reais de jandaira-infra. Cada teste apaga o que criou. */
+/** Usa serviços reais, que `ServicesTestResource` sobe em containers. Cada teste apaga o que criou. */
 @QuarkusTest
+@WithTestResource(ServicesTestResource::class)
 class ServiceConnectionsTest {
     @Inject
     lateinit var database: DataSource

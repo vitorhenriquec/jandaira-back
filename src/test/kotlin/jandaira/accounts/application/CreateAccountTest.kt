@@ -1,0 +1,63 @@
+package jandaira.accounts.application
+
+import jandaira.accounts.domain.AccountField
+import jandaira.accounts.domain.Violation
+import jandaira.accounts.domain.ViolationCode
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+
+class CreateAccountTest {
+    private val accounts = InMemoryAccounts()
+    private val sessions = InMemorySessions()
+    private val passwordHasher = CountingPasswordHasher()
+    private val createAccount =
+        CreateAccount(accounts, passwordHasher, OpenSession(sessions, NumberedSessionTokens()))
+
+    @Test
+    fun `creates the account and opens its session`() {
+        val opened = created(createAccount.execute(" Ana ", "Ana@Exemplo.com", "Bola#73fim", null))
+
+        val account = accounts.byEmail.getValue("ana@exemplo.com")
+        assertEquals("Ana", opened.session.accountName)
+        assertEquals(account.id, opened.session.accountId)
+        assertEquals(mapOf(opened.token.value to account.id), sessions.open)
+    }
+
+    @Test
+    fun `closes the session that was open in this browser`() {
+        val previous = created(createAccount.execute("Ana", "ana@exemplo.com", "Bola#73fim", null))
+
+        val opened = created(createAccount.execute("Bia", "bia@exemplo.com", "Bola#73fim", previous.token))
+
+        assertEquals(setOf(opened.token.value), sessions.open.keys)
+    }
+
+    @Test
+    fun `reports the problems of every field at once and creates nothing`() {
+        val result = createAccount.execute("", "ana", "", null) as AccountCreation.Refused
+
+        assertEquals(
+            listOf(
+                Violation(AccountField.NAME, ViolationCode.REQUIRED),
+                Violation(AccountField.EMAIL, ViolationCode.INCOMPLETE),
+                Violation(AccountField.PASSWORD, ViolationCode.REQUIRED),
+            ),
+            result.violations,
+        )
+        assertTrue(accounts.byEmail.isEmpty())
+        assertEquals(0, passwordHasher.count, "calcular o resumo é caro; dado ruim não deve chegar lá")
+    }
+
+    @Test
+    fun `an e-mail that already has an account opens no session and closes none`() {
+        val previous = created(createAccount.execute("Ana", "ana@exemplo.com", "Bola#73fim", null))
+
+        val result = createAccount.execute("Outra Ana", "ANA@exemplo.com ", "Aa#73bcdef", previous.token)
+
+        assertEquals(AccountCreation.EmailAlreadyUsed, result)
+        assertEquals(setOf(previous.token.value), sessions.open.keys)
+    }
+
+    private fun created(result: AccountCreation) = (result as AccountCreation.Created).openedSession
+}
