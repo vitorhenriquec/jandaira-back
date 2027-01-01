@@ -12,6 +12,7 @@ import jandaira.accounts.SESSION_COOKIE
 import jandaira.accounts.VALID_PASSWORD
 import jandaira.accounts.createAccount
 import jandaira.accounts.createAccountAroundCaddy
+import jandaira.accounts.domain.ClientNetwork
 import jandaira.accounts.newEmail
 import jandaira.accounts.newNetwork
 import jandaira.accounts.readSession
@@ -46,6 +47,9 @@ class SignUpLimitApiTest {
 
     @Inject
     lateinit var clock: ManualClock
+
+    @Inject
+    lateinit var hmac: AccountHmac
 
     private val school = newNetwork()
     private val home = newNetwork()
@@ -207,6 +211,21 @@ class SignUpLimitApiTest {
         assertEquals(429, createAccountAroundCaddy(newEmail(), school).statusCode())
 
         create(1)
+    }
+
+    /** Nada da contagem fica na memória da API: com as 60 já no banco, como depois de reiniciar, a espera continua. */
+    @Test
+    fun `AD-27 the count is the one in the database`() {
+        val network = HexFormat.of().formatHex(hmac.of(ClientNetwork(InetAddress.ofLiteral(school).address)))
+        val countedAt = clock.instant().minus(Duration.ofMinutes(50))
+        database.executeAsTheApi(
+            """
+            INSERT INTO accounts.counted_sign_ups (network_hmac, outcome, counted_at)
+            SELECT '\x$network'::bytea, 'CREATED', '$countedAt' FROM generate_series(1, 60)
+            """,
+        )
+
+        assertMustWait(ACCOUNTS, 600, signUp())
     }
 
     @Test
