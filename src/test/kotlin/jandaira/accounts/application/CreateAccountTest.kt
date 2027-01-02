@@ -26,7 +26,7 @@ class CreateAccountTest {
     private val countedSignUps = InMemoryCountedSignUps()
     private val readSignUpWait = ReadSignUpWait(countedSignUps, clock)
     private val concludeSignUp = ConcludeSignUp(
-        countedSignUps, readSignUpWait, accounts, OpenSession(sessions, NumberedSessionTokens()), events,
+        countedSignUps, readSignUpWait, accounts, OpenSession(sessions, NumberedSessionTokens(), clock), events,
         confirmationRequests, clock,
     )
     private val createAccount = CreateAccount(passwordHasher, readSignUpWait, concludeSignUp)

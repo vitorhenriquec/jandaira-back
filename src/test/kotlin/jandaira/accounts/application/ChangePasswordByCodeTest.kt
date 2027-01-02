@@ -44,10 +44,10 @@ class ChangePasswordByCodeTest {
 
     @Test
     fun `changes the password, closes every session, forgets the failed sign-ins and opens none`() {
-        sessions.open(ana, SessionTokenHash("celular".toByteArray()))
-        sessions.open(ana, SessionTokenHash("computador".toByteArray()))
+        sessions.open(ana, SessionTokenHash("celular".toByteArray()), clock.instant())
+        sessions.open(ana, SessionTokenHash("computador".toByteArray()), clock.instant())
         val bia = AccountId(UUID.randomUUID())
-        sessions.open(bia, SessionTokenHash("bia".toByteArray()))
+        sessions.open(bia, SessionTokenHash("bia".toByteArray()), clock.instant())
         repeat(4) { failedSignIns.add(EMAIL, network, clock.instant()) }
 
         assertEquals(PasswordChange.Changed, changePasswordByCode.execute(permission, NEW_PASSWORD))

@@ -1,5 +1,6 @@
 package jandaira.accounts.application
 
+import jandaira.accounts.ManualClock
 import jandaira.accounts.domain.AccountId
 import jandaira.accounts.domain.AccountPage
 import jandaira.accounts.domain.AccountQuery
@@ -44,7 +45,7 @@ class ListAccountsTest {
 
     private fun listAs(role: Role?, text: AccountQueryText, sentToken: SessionToken? = token): ListAccountsResult {
         val session = Session(AccountId(UUID.randomUUID()), "Vitor", "vitor@exemplo.com", true, role)
-        val readSession = ReadSession(OneSession(token, session), NumberedSessionTokens())
+        val readSession = ReadSession(OneSession(token, session), NumberedSessionTokens(), ManualClock())
         return ListAccounts(readSession, listing).execute(sentToken, text)
     }
 }

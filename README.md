@@ -37,7 +37,7 @@ curl -i http://localhost:8081/api/v1/session -H 'X-Jandaira-Request: 1' -H 'Cont
 
 Todo erro vem em `application/problem+json`. Em `errors`, `field` diz o campo e `code`, o motivo, como `MISSING_UPPERCASE`. Ao entrar, e-mail ou senha que não confere é sempre o mesmo 401, que não diz se o e-mail tem conta.
 
-Depois de 5 erros em 15 minutos com o mesmo e-mail na mesma rede, ou de 100 na mesma rede, entrar responde 429 por 15 minutos, mesmo com a senha certa. `Retry-After` diz quantos segundos faltam. As contagens ficam no PostgreSQL, com e-mail e rede só como HMAC. O README de `jandaira-web` ensina a apagá-las na sua máquina.
+Depois de 5 erros em 15 minutos com o mesmo e-mail na mesma rede, ou de 100 na mesma rede, entrar responde 429 por 15 minutos, mesmo com a senha certa. `Retry-After` diz quantos segundos faltam. As contagens ficam no PostgreSQL, com e-mail e rede só como HMAC, por 24 horas (veja [O que é apagado](#o-que-é-apagado)). O README de `jandaira-web` ensina a apagá-las na sua máquina.
 
 Criar conta também tem limite por rede. A recusa é 429, com `Retry-After` em segundos e `limit`, que diz qual limite barrou. Se os dois barram, vale a espera maior. A resposta é a mesma para e-mail com e sem conta, nada é criado, e a conta já aberta continua.
 
@@ -48,7 +48,7 @@ Criar conta também tem limite por rede. A recusa é 429, com `Retry-After` em s
 
 Campo fora da regra (422) é apontado antes de olhar o limite e não conta, e a recusa por limite também não. Cada conta criada ou resposta 409 é uma linha em `accounts.counted_sign_ups`, com a rede só como HMAC e sem ligação com a conta: apagar a conta não libera o limite. `ConcludeSignUp` conta e grava sob a trava da rede, a mesma de "Entrar".
 
-Com 100 senhas erradas seguidas na mesma conta, de qualquer rede e sem prazo, a senha dela deixa de valer: a certa passa a receber a mesma resposta da errada, e nada avisa a diferença. As sessões abertas continuam. A pessoa volta com uma senha nova, por [Esqueci a senha](#esqueci-a-senha). A contagem fica na conta, em `accounts.accounts.failed_password_checks`, separada dos registros de tentativas: apagá-los não a muda. Só a senha certa antes do centésimo erro e a troca da senha a zeram. O que o limite de espera recusa com 429 não soma nem zera.
+Com 100 senhas erradas seguidas na mesma conta, de qualquer rede e sem prazo, a senha dela deixa de valer: a certa passa a receber a mesma resposta da errada, e nada avisa a diferença. As sessões abertas continuam. A pessoa volta com uma senha nova, por [Esqueci a senha](#esqueci-a-senha). A contagem fica na conta, em `accounts.accounts.failed_password_checks`, separada dos registros de tentativas, que a limpeza apaga: apagá-los não a muda. Só a senha certa antes do centésimo erro e a troca da senha a zeram. O que o limite de espera recusa com 429 não soma nem zera.
 
 O endereço de quem pede vem de `X-Forwarded-For`, que a API só aceita do Caddy. Se o nome dele na rede não for `caddy`, diga qual é em `JANDAIRA_PROXY`.
 
@@ -61,6 +61,24 @@ No piloto, a API e o worker são um processo só, no limite de 512 MB, para tudo
 Ao criar uma conta pelo formulário, o worker envia a mensagem de confirmação. Na sua máquina, ela chega ao Mailpit de `jandaira-infra`, em `http://127.0.0.1:8025`, que não entrega nada a ninguém. Para isso, suba `jandaira-infra` com `./scripts/iniciar.sh dev`. Se o envio falha, o worker tenta de novo, com espera de 1 s que dobra a cada falha até 5 minutos, sem desistir. Um evento tratado duas vezes não envia outro e-mail: o worker confere no PostgreSQL. Se o worker cair logo depois de enviar, antes de marcar o envio, a mensagem pode sair de novo, com um link novo, que invalida o anterior.
 
 O link da mensagem leva a `JANDAIRA_ENDERECO_PUBLICO`, por padrão `https://jandaira.localhost:8443`, com o código depois do `#`. O banco guarda só o resumo SHA-256 do código e o prazo de 7 dias, contados do envio. O remetente muda em `JANDAIRA_EMAIL_REMETENTE`.
+
+### O que é apagado
+
+O worker apaga o que venceu ao ligar e, depois, a cada hora (`jandaira.worker.cleanup-every`). Com `JANDAIRA_WORKER=false` ou em um comando no servidor, nada é apagado. O prazo é "mais de": o que tem exatamente 24 horas fica até a rodada seguinte.
+
+| O quê | Sai depois de |
+|---|---|
+| Entradas erradas (`failed_sign_ins`) e cadastros contados (`counted_sign_ups`) | 24 horas |
+| Pedidos da mensagem de confirmação (`confirmation_requests`) | 24 horas |
+| Pedidos de código (`password_reset_requests`) | 24 horas. Se o aviso "Sua senha foi trocada" ainda não saiu, só os HMACs saem, e o pedido espera o envio |
+| Sessões (`sessions`) | 7 dias sem nenhum pedido com ela |
+| Eventos tratados (`events.outbox`) | 14 dias desde que foram tratados |
+
+`sessions.last_used_at` guarda o último uso com até 1 hora de atraso: a API o anota no máximo uma vez por hora, para não gravar a cada pedido. Por isso, a limpeza só apaga a sessão 7 dias e 1 hora depois da anotação. As sessões de antes da V18 contam o prazo a partir da migração.
+
+A limpeza nunca apaga evento não tratado, links de confirmação, a contagem de senhas erradas seguidas da conta (`failed_password_checks`), o histórico de papéis nem `role_notices`.
+
+Cada módulo tem as suas limpezas, que implementam `Cleanup`, em `adapters`. Elas tomam as linhas em lotes, com `FOR UPDATE SKIP LOCKED`: nunca esperam por quem está usando a Jandaira, e a linha travada sai na rodada seguinte. Uma limpeza que falha não para as outras e volta na hora seguinte. O log traz só o tipo do dado, a quantidade e o tipo do erro.
 
 ### Esqueci a senha
 
@@ -99,9 +117,9 @@ Os pedidos de código têm limite, igual com e sem conta. A recusa é 429, com `
 | `EMAIL` | 5 por hora ou 10 por dia para o mesmo e-mail |
 | `NETWORK` | 60 por hora na mesma rede, com qualquer e-mail |
 
-A contagem são as próprias linhas de `accounts.password_reset_requests`, com e-mail e rede só como HMAC: um pedido com menos de 24 horas não pode ser apagado. Pedir, conferir, marcar o envio e trocar a senha usam a mesma trava por e-mail, para nenhum código passar de 5 erros.
+A contagem são as próprias linhas de `accounts.password_reset_requests`, com e-mail e rede só como HMAC. Por isso, a limpeza só apaga o pedido com mais de 24 horas, que já não conta em nenhum limite. Pedir, conferir, marcar o envio e trocar a senha usam a mesma trava por e-mail, para nenhum código passar de 5 erros.
 
-A troca grava, na mesma transação, o evento do aviso "Sua senha foi trocada", que leva só o pedido e a conta. O worker envia a mensagem uma vez por troca, mesmo atrasada, e anota em `change_notice_sent_at`, no próprio pedido. A mensagem traz a hora da troca, `used_at`, e não a do envio. Por isso, a limpeza não pode apagar um pedido com `used_at` e sem `change_notice_sent_at`, de qualquer idade: o aviso se perderia. Conta apagada leva os pedidos junto, e o aviso não sai.
+A troca grava, na mesma transação, o evento do aviso "Sua senha foi trocada", que leva só o pedido e a conta. O worker envia a mensagem uma vez por troca, mesmo atrasada, e anota em `change_notice_sent_at`, no próprio pedido. A mensagem traz a hora da troca, `used_at`, e não a do envio. Enquanto o aviso não sai, a limpeza mantém o pedido, com `used_at` e sem `change_notice_sent_at`, de qualquer idade; depois de 24 horas, tira dele só os HMACs. Conta apagada leva os pedidos junto, e o aviso não sai.
 
 A data sai no fuso de `jandaira.zone`, `America/Sao_Paulo`, em `application.properties`. É o único fuso da aplicação para textos de e-mail e regras de dia e mês, injetado como `ZoneId` ao lado do `Clock`. O banco e a JVM continuam em UTC.
 
@@ -181,7 +199,7 @@ Quando a VPS ainda tinha 1 GB, saíram em 2026-12-17 o OpenSearch, o RustFS, o N
 
 ## Organização
 
-Cada módulo fica em `src/main/kotlin/jandaira/<módulo>` e tem o próprio esquema no PostgreSQL. O pacote `http` traz o que é comum a todos: o formato dos erros e a proteção CSRF. O pacote `worker` diz se a aplicação roda como worker. O esquema `common` guarda só o que todos os módulos compartilham, como as funções `common.set_updated_at()`, que grava o carimbo `updated_at`, e `common.search_text(text)`, que tira acento e maiúscula para a busca.
+Cada módulo fica em `src/main/kotlin/jandaira/<módulo>` e tem o próprio esquema no PostgreSQL. O pacote `http` traz o que é comum a todos: o formato dos erros e a proteção CSRF. O pacote `worker` diz se a aplicação roda como worker e chama as limpezas do que venceu. O esquema `common` guarda só o que todos os módulos compartilham, como as funções `common.set_updated_at()`, que grava o carimbo `updated_at`, e `common.search_text(text)`, que tira acento e maiúscula para a busca.
 
 | Módulo | É dono de |
 |---|---|

@@ -70,6 +70,6 @@ class RoleScreenFixture {
 
     private fun sessionOf(account: AccountId, role: Role?): ReadSession {
         val email = accounts.read(account)?.email ?: "ninguem@exemplo.com"
-        return ReadSession(OneSession(token, Session(account, "Vitor", email, true, role)), NumberedSessionTokens())
+        return ReadSession(OneSession(token, Session(account, "Vitor", email, true, role)), NumberedSessionTokens(), clock)
     }
 }

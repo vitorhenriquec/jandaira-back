@@ -145,11 +145,19 @@ class InMemorySessions : Sessions {
     /** Conta de cada sessão aberta, pelo código dela. */
     val open = mutableMapOf<String, AccountId>()
 
-    override fun open(account: AccountId, tokenHash: SessionTokenHash) {
+    /** O uso anotado em cada sessão, na ordem: o da abertura e os seguintes. */
+    val uses = mutableListOf<Pair<String, Instant>>()
+
+    override fun open(account: AccountId, tokenHash: SessionTokenHash, at: Instant) {
         open[String(tokenHash.bytes)] = account
+        noteUse(tokenHash, at)
     }
 
     override fun find(tokenHash: SessionTokenHash): Session? = null
+
+    override fun noteUse(tokenHash: SessionTokenHash, at: Instant) {
+        uses += String(tokenHash.bytes) to at
+    }
 
     override fun close(tokenHash: SessionTokenHash) {
         open.remove(String(tokenHash.bytes))
@@ -161,7 +169,11 @@ class InMemorySessions : Sessions {
 }
 
 /** Um navegador só com uma conta aberta, a de [session]. */
-class OneSession(private val token: SessionToken, private val session: Session) : Sessions by InMemorySessions() {
+class OneSession(
+    private val token: SessionToken,
+    private val session: Session,
+    others: InMemorySessions = InMemorySessions(),
+) : Sessions by others {
     override fun find(tokenHash: SessionTokenHash): Session? =
         session.takeIf { String(tokenHash.bytes) == token.value }
 }
