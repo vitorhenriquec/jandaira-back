@@ -10,13 +10,15 @@ import jakarta.persistence.JoinColumn
 import jakarta.persistence.ManyToOne
 import jakarta.persistence.Table
 import java.io.Serializable
+import java.time.Instant
 
-/** Linha de `accounts.sessions`: o resumo do código do cookie e a conta que ele abre. */
+/** Linha de `accounts.sessions`: o resumo do código do cookie, a conta que ele abre e o último uso anotado. */
 @Entity
 @Table(schema = "accounts", name = "sessions")
 class SessionEntity(
     @Id @Column(name = "token_hash") var tokenHash: ByteArray,
     @ManyToOne(fetch = FetchType.LAZY) @JoinColumn(name = "account_id") var account: AccountEntity,
+    @Column(name = "last_used_at") var lastUsedAt: Instant,
 )
 
 // O id é um ByteArray, mas o código que o Panache gera não aceita vetor nem Any como tipo do id.

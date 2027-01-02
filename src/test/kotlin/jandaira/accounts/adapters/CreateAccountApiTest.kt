@@ -182,7 +182,7 @@ class CreateAccountApiTest {
             ),
             database.columnsOf("accounts"),
         )
-        assertEquals(setOf("token_hash", "account_id", "created_at"), database.columnsOf("sessions"))
+        assertEquals(setOf("token_hash", "account_id", "created_at", "last_used_at"), database.columnsOf("sessions"))
     }
 
     @Test

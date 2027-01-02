@@ -14,8 +14,9 @@ import java.util.UUID
 @Entity
 @Table(schema = "accounts", name = "password_reset_requests")
 class PasswordResetRequestEntity(
-    @Column(name = "email_hmac") var emailHmac: ByteArray,
-    // Nula só nos pedidos gravados antes do limite por rede.
+    // Nulo só no pedido com mais de 24 horas que ainda espera o aviso da troca: a limpeza tira dele os HMACs.
+    @Column(name = "email_hmac") var emailHmac: ByteArray?,
+    // Nula também nos pedidos gravados antes do limite por rede.
     @Column(name = "network_hmac") var networkHmac: ByteArray?,
     @Column(name = "account_id") var accountId: UUID?,
     @Column(name = "requested_at") var requestedAt: Instant,
@@ -54,7 +55,7 @@ class PasswordResetRequestEntity(
 }
 
 /** Só o HMAC do e-mail, para travar antes de ler o resto da linha. */
-class EmailHmac(val emailHmac: ByteArray)
+class EmailHmac(val emailHmac: ByteArray?)
 
 @ApplicationScoped
 class PasswordResetRequestEntities : PanacheRepositoryBase<PasswordResetRequestEntity, UUID>
