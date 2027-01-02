@@ -1,26 +1,28 @@
 package jandaira.accounts.application
 
 import jakarta.enterprise.context.ApplicationScoped
-import jakarta.transaction.Transactional
 import jandaira.accounts.domain.Accepted
+import jandaira.accounts.domain.ClientNetwork
 import jandaira.accounts.domain.Email
 import jandaira.accounts.domain.Password
 import jandaira.accounts.domain.PersonName
-import jandaira.accounts.domain.Session
 import jandaira.accounts.domain.SessionToken
 
 @ApplicationScoped
 class CreateAccount(
-    private val accounts: Accounts,
     private val passwordHasher: PasswordHasher,
-    private val openSession: OpenSession,
+    private val readSignUpWait: ReadSignUpWait,
+    private val concludeSignUp: ConcludeSignUp,
 ) {
-    /** Conta e sessão são gravadas juntas: se uma falha, a outra não vale. */
-    @Transactional
+    /**
+     * Não abre transação: o resumo da senha demora e prenderia uma conexão do banco. Por isso a espera é conferida
+     * duas vezes: antes, para não calcular à toa, e na conclusão, sob trava.
+     */
     fun execute(
         nameText: String,
         emailText: String,
         passwordText: String,
+        network: ClientNetwork,
         previousToken: SessionToken?,
     ): AccountCreation {
         val name = PersonName.check(nameText)
@@ -29,9 +31,8 @@ class CreateAccount(
         if (name !is Accepted || email !is Accepted || password !is Accepted) {
             return AccountCreation.Refused(name.violations + email.violations + password.violations)
         }
-        // O resumo demora; calculado antes, não prende uma conexão do banco enquanto isso.
+        readSignUpWait.execute(network)?.let { return it }
         val passwordHash = passwordHasher.hash(password.value)
-        val account = accounts.add(name.value, email.value, passwordHash) ?: return AccountCreation.EmailAlreadyUsed
-        return AccountCreation.Created(openSession.execute(Session(account, name.value.value), previousToken))
+        return concludeSignUp.execute(name.value, email.value, passwordHash, network, previousToken)
     }
 }

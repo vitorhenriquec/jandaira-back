@@ -5,9 +5,12 @@ import org.eclipse.microprofile.openapi.annotations.media.Schema
 
 const val PROBLEM_JSON = "application/problem+json"
 
-/** Formato único de erro da API, da RFC 9457. Nunca repete o que a pessoa enviou. */
+/**
+ * Formato único de erro da API, da RFC 9457. Nunca repete o que a pessoa enviou. Uma resposta que precisa de mais um
+ * campo o acrescenta em uma classe própria, para os outros erros não o trazerem vazio.
+ */
 @Schema(name = "Problem")
-class Problem(
+open class Problem(
     @get:Schema(required = true) val status: Int,
     @get:Schema(required = true) val title: String,
     @get:Schema(required = true, description = "O que fazer, em palavras.") val detail: String,

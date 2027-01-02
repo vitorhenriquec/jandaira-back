@@ -1,6 +1,6 @@
 package jandaira.accounts.domain
 
-enum class AccountField { NAME, EMAIL, PASSWORD }
+enum class AccountField { NAME, EMAIL, PASSWORD, ROLE }
 
 enum class ViolationCode {
     REQUIRED,
@@ -14,6 +14,12 @@ enum class ViolationCode {
     MISSING_DIGIT,
     MISSING_SYMBOL,
     REPEATED_CHARACTER,
+
+    /** A senha de quem já está com a conta aberta não confere. */
+    WRONG,
+
+    /** A Jandaira nunca fica sem administrador (E01-REQ-28). */
+    LAST_ADMINISTRATOR,
 }
 
 /** O que está errado em um campo. Nunca leva o que a pessoa digitou. */

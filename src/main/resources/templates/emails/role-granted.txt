@@ -1,0 +1,5 @@
+Olá, {name}.
+
+Sua conta recebeu o papel de {role}. {permission} A mudança já vale.
+
+Iniciativa independente, sem vínculo com o governo.

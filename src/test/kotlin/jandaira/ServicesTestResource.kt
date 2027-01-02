@@ -12,8 +12,14 @@ import java.util.HexFormat
 
 private const val POSTGRES_PORT = 5432
 private const val OPENBAO_PORT = 8200
-private const val RUSTFS_PORT = 9000
-private const val OPENSEARCH_PORT = 9200
+private const val SMTP_PORT = 1025
+private const val MAILPIT_PORT = 8025
+
+/** Chave de configuração com o id do container do PostgreSQL. */
+const val DATABASE_CONTAINER = "jandaira.teste.banco-container"
+
+/** Chave de configuração com o endereço da API do Mailpit, onde os testes leem as mensagens enviadas. */
+const val MAILBOX_ADDRESS = "jandaira.teste.caixa-de-email"
 
 private val STARTUP_TIMEOUT = Duration.ofMinutes(3)
 
@@ -23,10 +29,8 @@ private val STARTUP_TIMEOUT = Duration.ofMinutes(3)
  */
 class ServicesTestResource : QuarkusTestResourceLifecycleManager {
     private val databasePassword = randomPassword()
-    private val storageAccessKey = randomPassword()
-    private val storageSecretKey = randomPassword()
-    // O OpenSearch exige maiúscula, minúscula, número e símbolo.
-    private val searchPassword = "Jd-${randomPassword()}-Xk7"
+    private val attemptsHmacKey = randomPassword()
+    private val resetCodeHmacKey = randomPassword()
     private val openBaoRootToken = randomPassword()
 
     private val postgres = container("postgres:18.7-alpine", POSTGRES_PORT)
@@ -44,26 +48,14 @@ class ServicesTestResource : QuarkusTestResourceLifecycleManager {
         .withEnv("BAO_TOKEN", openBaoRootToken)
         .waitingFor(Wait.forHttp("/v1/sys/health"))
 
-    private val rustFs = container("rustfs/rustfs:1.0.7", RUSTFS_PORT)
-        .withEnv("RUSTFS_VOLUMES", "/data")
-        .withEnv("RUSTFS_ADDRESS", "0.0.0.0:$RUSTFS_PORT")
-        .withEnv("RUSTFS_CONSOLE_ENABLE", "false")
-        .withEnv("RUSTFS_ACCESS_KEY", storageAccessKey)
-        .withEnv("RUSTFS_SECRET_KEY", storageSecretKey)
-        .waitingFor(Wait.forHttp("/health"))
+    // O modo de falhas deixa os testes fazerem o SMTP recusar mensagens, como um servidor fora do ar.
+    private val mailpit = container("axllent/mailpit:v1.35.1", SMTP_PORT)
+        .withExposedPorts(SMTP_PORT, MAILPIT_PORT)
+        .withEnv("MP_ENABLE_CHAOS", "true")
+        .withEnv("MP_DISABLE_VERSION_CHECK", "true")
+        .waitingFor(Wait.forHttp("/readyz").forPort(MAILPIT_PORT))
 
-    private val openSearch = container("opensearchproject/opensearch:3.10.1", OPENSEARCH_PORT)
-        .withEnv("discovery.type", "single-node")
-        .withEnv("OPENSEARCH_INITIAL_ADMIN_PASSWORD", searchPassword)
-        .withEnv("OPENSEARCH_JAVA_OPTS", "-Xms768m -Xmx768m")
-        .withEnv("DISABLE_PERFORMANCE_ANALYZER_AGENT_CLI", "true")
-        .waitingFor(
-            Wait.forHttps("/_cluster/health?wait_for_status=yellow&timeout=3s")
-                .allowInsecure()
-                .withBasicCredentials("admin", searchPassword),
-        )
-
-    private val services = listOf(postgres, openBao, rustFs, openSearch)
+    private val services = listOf(postgres, openBao, mailpit)
 
     override fun start(): Map<String, String> {
         services.forEach { it.withStartupTimeout(STARTUP_TIMEOUT) }
@@ -77,9 +69,13 @@ class ServicesTestResource : QuarkusTestResourceLifecycleManager {
     private fun serviceAddresses() = mapOf(
         "JANDAIRA_BANCO_URL" to "jdbc:postgresql://${postgres.address(POSTGRES_PORT)}/jandaira",
         "JANDAIRA_OPENBAO_URL" to "http://${openBao.address(OPENBAO_PORT)}",
-        "JANDAIRA_ARQUIVOS_URL" to "http://${rustFs.address(RUSTFS_PORT)}",
-        "JANDAIRA_BUSCA_ENDERECO" to openSearch.address(OPENSEARCH_PORT),
-        "JANDAIRA_BUSCA_ACEITAR_QUALQUER_CERTIFICADO" to "true",
+        // Os testes fazem o papel do Caddy: saem deste endereço e escrevem X-Forwarded-For.
+        "JANDAIRA_PROXY" to "127.0.0.1",
+        "JANDAIRA_EMAIL_SERVIDOR" to mailpit.host,
+        "JANDAIRA_EMAIL_PORTA" to mailpit.getMappedPort(SMTP_PORT).toString(),
+        // Para os testes lerem o log do PostgreSQL, que também não pode trazer dados de ninguém.
+        DATABASE_CONTAINER to postgres.containerId,
+        MAILBOX_ADDRESS to "http://${mailpit.address(MAILPIT_PORT)}",
     )
 
     private fun storePasswordsInOpenBao() {
@@ -87,9 +83,8 @@ class ServicesTestResource : QuarkusTestResourceLifecycleManager {
         bao(
             "kv", "put", "jandaira/backend",
             "banco.senha=$databasePassword",
-            "arquivos.acesso=$storageAccessKey",
-            "arquivos.segredo=$storageSecretKey",
-            "busca.senha=$searchPassword",
+            "contas.chave-hmac=$attemptsHmacKey",
+            "contas.chave-hmac-codigo=$resetCodeHmacKey",
         )
     }
 
