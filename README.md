@@ -78,7 +78,7 @@ O worker apaga o que venceu ao ligar e, depois, a cada hora (`jandaira.worker.cl
 
 A limpeza nunca apaga evento não tratado, links de confirmação, a contagem de senhas erradas seguidas da conta (`failed_password_checks`), o histórico de papéis nem `role_notices`.
 
-Cada módulo tem as suas limpezas, que implementam `Cleanup`, em `adapters`. Elas tomam as linhas em lotes, com `FOR UPDATE SKIP LOCKED`: nunca esperam por quem está usando a Jandaira, e a linha travada sai na rodada seguinte. Uma limpeza que falha não para as outras e volta na hora seguinte. O log traz só o tipo do dado, a quantidade e o tipo do erro.
+Cada módulo tem as suas limpezas, que implementam `Cleanup`, em `adapters`. Elas tomam as linhas em lotes, com `FOR UPDATE SKIP LOCKED`: nunca esperam por quem está usando a Jandaira, e a linha travada sai na rodada seguinte. Uma limpeza que falha não para as outras e volta na hora seguinte. O worker registra no log só o tipo do dado, a quantidade e o tipo do erro. Se o banco recusa, o Hibernate registra também a mensagem do PostgreSQL, como em qualquer pedido, sem os valores da linha (`logServerErrorDetail=false`).
 
 ### Esqueci a senha
 
